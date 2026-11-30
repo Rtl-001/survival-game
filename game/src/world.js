@@ -1,124 +1,42 @@
-// The game's rules and state, with no drawing and no browser in it: the player's paddle, the
-// pool of falling blocks and coins, spawning, collisions, score, lives and level. step() advances
-// one fixed step and returns what happened as bit flags, so the caller can react without the
-// world knowing about screens or sound. Nothing here allocates after createWorld returns.
-import { BLOCK, COIN, FIELD, LEVEL, LIVES, PLAYER, POOL_SIZE } from './config.js';
-
-export const KIND_BLOCK = 0;
-export const KIND_COIN = 1;
-
-export const EVENT_HIT = 1;
-export const EVENT_COIN = 2;
-export const EVENT_OVER = 4;
-
-function overlaps(a, b) {
-  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
-}
-
-export function createWorld(random) {
-  const player = { x: 0, y: FIELD.groundY - PLAYER.height, width: PLAYER.width, height: PLAYER.height, invulnerable: 0 };
-  const items = [];
-  for (let index = 0; index < POOL_SIZE; index += 1) {
-    items.push({ active: false, kind: KIND_BLOCK, x: 0, y: 0, width: 0, height: 0, speed: 0 });
-  }
-  const state = { player, items, score: 0, lives: LIVES, level: 1, elapsed: 0, blockTimer: 0, coinTimer: 0 };
-
-  function reset() {
-    player.x = (FIELD.width - player.width) / 2;
-    player.invulnerable = 0;
-    for (const item of items) item.active = false;
-    state.score = 0;
-    state.lives = LIVES;
-    state.level = 1;
-    state.elapsed = 0;
-    state.blockTimer = BLOCK.interval;
-    state.coinTimer = COIN.interval;
-  }
-
-  function freeItem() {
-    for (let index = 0; index < items.length; index += 1) if (!items[index].active) return items[index];
-    return null;
-  }
-
-  function spawnBlock() {
-    const item = freeItem();
-    if (item === null) return;
-    item.active = true;
-    item.kind = KIND_BLOCK;
-    item.width = BLOCK.minWidth + random() * (BLOCK.maxWidth - BLOCK.minWidth);
-    item.height = BLOCK.height;
-    item.x = random() * (FIELD.width - item.width);
-    item.y = -item.height;
-    item.speed = BLOCK.speed + BLOCK.speedPerLevel * (state.level - 1) + random() * BLOCK.speedJitter;
-  }
-
-  function spawnCoin() {
-    const item = freeItem();
-    if (item === null) return;
-    item.active = true;
-    item.kind = KIND_COIN;
-    item.width = COIN.size;
-    item.height = COIN.size;
-    item.x = random() * (FIELD.width - item.width);
-    item.y = -item.height;
-    item.speed = COIN.speed + COIN.speedPerLevel * (state.level - 1);
-  }
-
-  function blockInterval() {
-    return Math.max(BLOCK.minInterval, BLOCK.interval * BLOCK.intervalScale ** (state.level - 1));
-  }
-
-  /**
-   * One fixed step. `direction` is -1, 0 or 1 (left, still, right). With `harmless` set (the title
-   * screen's backdrop) things fall but nothing touches the player and nothing scores.
-   */
-  function step(dt, direction, harmless) {
-    let events = 0;
-    state.elapsed += dt;
-    state.level = Math.min(LEVEL.max, 1 + Math.floor(state.elapsed / LEVEL.seconds));
-
-    player.x = Math.min(FIELD.width - player.width, Math.max(0, player.x + direction * PLAYER.speed * dt));
-    if (player.invulnerable > 0) player.invulnerable = Math.max(0, player.invulnerable - dt);
-
-    state.blockTimer -= dt;
-    if (state.blockTimer <= 0) {
-      spawnBlock();
-      state.blockTimer += blockInterval();
-    }
-    state.coinTimer -= dt;
-    if (state.coinTimer <= 0) {
-      spawnCoin();
-      state.coinTimer += COIN.interval + random() * COIN.intervalJitter;
-    }
-
-    for (let index = 0; index < items.length; index += 1) {
-      const item = items[index];
-      if (!item.active) continue;
-      item.y += item.speed * dt;
-      if (item.y > FIELD.groundY) {
-        item.active = false;
-        if (item.kind === KIND_BLOCK && !harmless) state.score += BLOCK.dodgePoints;
-        continue;
-      }
-      if (harmless || !overlaps(item, player)) continue;
-      if (item.kind === KIND_COIN) {
-        item.active = false;
-        state.score += COIN.points;
-        events |= EVENT_COIN;
-      } else if (player.invulnerable === 0) {
-        item.active = false;
-        state.lives -= 1;
-        player.invulnerable = PLAYER.invulnerable;
-        events |= EVENT_HIT;
-        if (state.lives === 0) {
-          events |= EVENT_OVER;
-          break;
-        }
+(() => {
+  WW.onLand = (x, y, margin = 0) => (x / (880 - margin)) ** 2 + (y / (590 - margin)) ** 2 < 1;
+  WW.makeResource = (kind, x, y, n = 0) => ({ kind, x, y, n, left: kind === 'wood' ? 3 : 2, flash: 0, regrow: 0 });
+  WW.createWorld = function createWorld(seed = 7) {
+    const rng = WW.random(seed);
+    const resources = [WW.makeResource('wood', -92, 28, 1), WW.makeResource('stone', 108, 25, 2), WW.makeResource('berry', -24, 112, 3)];
+    for (let i = 0; i < 115; i++) {
+      const a = rng() * Math.PI * 2, r = 170 + rng() * 650;
+      const x = Math.cos(a) * r, y = Math.sin(a) * r * .67;
+      if (WW.onLand(x, y, 48) && !resources.some(o => Math.hypot(o.x - x, o.y - y) < 49)) {
+        resources.push(WW.makeResource(['wood', 'wood', 'berry', 'stone'][i % 4], x, y, rng() * 100));
       }
     }
-    return events;
-  }
-
-  reset();
-  return { state, reset, step };
-}
+    return {
+      seed, rng, time: WW.START_TIME, elapsed: 0, mode: 'title', shot: null,
+      player: { x: 0, y: 72, hp: 100, hunger: 85, face: -.8, attack: 0, cooldown: 0, invulnerable: 0, tool: false },
+      inventory: { wood: 2, stone: 0, berry: 2, meal: 0 }, resources,
+      buildings: [{ kind: 'beacon', x: 0, y: -12, fuel: 46, hp: 180, maxHp: 180, hood: false }],
+      creatures: [], particles: [], texts: [], camera: { x: 0, y: 30 },
+      aim: { x: 75, y: 72 }, placement: null, gatherCooldown: 0, spawnTimer: 4,
+      kills: 0, gathered: 0, built: 0, nights: 0, shake: 0, muted: false,
+      message: 'Gather before dusk. The dark is hungry.', messageTimer: 6,
+      weatherOverride: null, journal: [],
+    };
+  };
+  WW.notify = (s, text) => { s.message = text; s.messageTimer = 4; };
+  WW.burst = (s, x, y, color, count = 10) => {
+    for (let i = 0; i < count; i++) {
+      const a = s.rng() * Math.PI * 2, v = 14 + s.rng() * 65;
+      s.particles.push({ x, y: y - 14, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 25, life: .65, color, size: 1.5 + s.rng() * 3 });
+    }
+  };
+  WW.floatText = (s, x, y, text, color = WW.CREAM) => s.texts.push({ x, y: y - 42, text, color, life: 1.3 });
+  WW.nearest = (objects, p, range, predicate = () => true) => {
+    let best = null, d = range;
+    for (const o of objects) {
+      const next = WW.distance(o, p);
+      if (predicate(o) && next < d) { best = o; d = next; }
+    }
+    return best;
+  };
+})();

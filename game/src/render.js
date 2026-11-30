@@ -1,141 +1,78 @@
-// Drawing only: the world's state and the current screen in, pixels out. The 1280x720 playfield
-// is scaled to fit the window and centred, the margin filled with the backdrop colour. Flat
-// rectangles and circles, canvas text for the HUD and the panels. Text that holds a number is
-// rebuilt only when the number changes, so a frame allocates nothing.
-import { FIELD, FONT, LIVES, PALETTE } from './config.js';
-import { KIND_COIN } from './world.js';
-
-export const SCREEN_TITLE = 'title';
-export const SCREEN_PLAY = 'play';
-export const SCREEN_PAUSED = 'paused';
-export const SCREEN_OVER = 'over';
-
-/** The panel's width; its height grows with its lines: room for the title, the lines and the prompt. */
-const PANEL = { width: 600, top: 134, line: 34, bottom: 70 };
-const LIFE_SIZE = 20;
-const LIFE_GAP = 8;
-
-function cachedLabel(prefix) {
-  let value = -1;
-  let text = '';
-  return function label(next) {
-    if (next !== value) {
-      value = next;
-      text = prefix + next;
+(() => {
+  WW.screenToWorld = (s, x, y) => ({ x: x - 324 + s.camera.x, y: y - 242 + s.camera.y });
+  WW.worldToScreen = (s, x, y) => ({ x: x + 324 - s.camera.x, y: y + 242 - s.camera.y });
+  WW.render = function render(c, s) {
+    const d = WW.daynight(s), t = s.time;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 768, 480);
+    c.save();
+    const shake = s.shake > 0 ? Math.sin(t * 80) * 3 : 0;
+    c.translate(324 - s.camera.x + shake, 242 - s.camera.y);
+    WW.drawTerrain(c, s);
+    const drawables = [
+      ...s.resources.map(o => ({ y: o.y, draw: () => WW.drawResource(c, o, t) })),
+      ...s.buildings.map(o => ({ y: o.y, draw: () => WW.drawBuilding(c, o, s) })),
+      ...s.creatures.map(o => ({ y: o.y, draw: () => WW.drawCreature(c, o, s) })),
+      { y: s.player.y, draw: () => WW.drawKeeper(c, s) },
+    ];
+    drawables.sort((a, b) => a.y - b.y).forEach(o => { if (Math.abs(o.y - s.camera.y) < 430) o.draw(); });
+    c.save(); c.globalCompositeOperation = 'multiply';
+    c.fillStyle = d.darkness > 0 ? `rgba(40,48,79,${d.darkness * .78})` : '#f0e8c61c';
+    c.fillRect(s.camera.x - 500, s.camera.y - 350, 1100, 850); c.restore();
+    for (const b of s.buildings) {
+      const radius = WW.lightRadius(b, s);
+      if (!radius) continue;
+      c.save(); c.globalCompositeOperation = 'screen';
+      const g = c.createRadialGradient(b.x, b.y - 13, 3, b.x, b.y - 13, radius);
+      g.addColorStop(0, '#ffb84f78'); g.addColorStop(.25, '#f4ab4855'); g.addColorStop(.7, '#d7a74c22'); g.addColorStop(1, '#d7a74c00');
+      c.fillStyle = g; c.fillRect(b.x - radius, b.y - radius - 13, radius * 2, radius * 2);
+      c.restore();
+      c.save(); c.setLineDash([2, 8]); WW.ellipse(c, b.x, b.y, radius, radius * .73, null, '#d8bf7728', 1); c.restore();
+      for (let i = 0; i < 7; i++) {
+        const rise = (t * (8 + i) + i * 11) % 67;
+        WW.ellipse(c, b.x + Math.sin(t * 2 + i) * (3 + i), b.y - 22 - rise, 1, 1.5, '#ffe1a899');
+      }
+      // The hot heart remains bright after the world's night wash.
+      WW.flame(c, b.x + (b.kind === 'beacon' ? 4 : 0), b.y - (b.kind === 'beacon' ? 12 : 7), b.kind === 'beacon' ? 1 : .8, t);
     }
-    return text;
-  };
-}
-
-export function createRenderer(canvas) {
-  const context = canvas.getContext('2d');
-  const view = { scale: 1, x: 0, y: 0 };
-  const scoreLabel = cachedLabel('Score ');
-  const levelLabel = cachedLabel('Level ');
-  const finalLabel = cachedLabel('Score ');
-  const bestLabel = cachedLabel('Best ');
-
-  function resize() {
-    const ratio = window.devicePixelRatio || 1;
-    const width = Math.round(window.innerWidth * ratio);
-    const height = Math.round(window.innerHeight * ratio);
-    canvas.width = width;
-    canvas.height = height;
-    view.scale = Math.min(width / FIELD.width, height / FIELD.height);
-    view.x = (width - FIELD.width * view.scale) / 2;
-    view.y = (height - FIELD.height * view.scale) / 2;
-  }
-
-  const fonts = new Map();
-  function text(value, x, y, size, color, align) {
-    if (!fonts.has(size)) fonts.set(size, `${size}px ${FONT}`);
-    context.font = fonts.get(size);
-    context.fillStyle = color;
-    context.textAlign = align;
-    context.fillText(value, x, y);
-  }
-
-  function drawField(state) {
-    context.fillStyle = PALETTE.sky;
-    context.fillRect(0, 0, FIELD.width, FIELD.height);
-    context.fillStyle = PALETTE.ground;
-    context.fillRect(0, FIELD.groundY, FIELD.width, FIELD.height - FIELD.groundY);
-
-    const items = state.items;
-    for (let index = 0; index < items.length; index += 1) {
-      const item = items[index];
-      if (!item.active) continue;
-      if (item.kind === KIND_COIN) {
-        context.fillStyle = PALETTE.coin;
-        context.beginPath();
-        context.arc(item.x + item.width / 2, item.y + item.height / 2, item.width / 2, 0, Math.PI * 2);
-        context.fill();
-      } else {
-        context.fillStyle = PALETTE.block;
-        context.fillRect(item.x, item.y, item.width, item.height);
+    if (d.darkness > .5) {
+      const p = s.player, glow = c.createRadialGradient(p.x, p.y - 20, 0, p.x, p.y - 20, 55);
+      glow.addColorStop(0, '#f8cd6926'); glow.addColorStop(1, '#f8cd6900');
+      c.save(); c.globalCompositeOperation = 'screen'; c.fillStyle = glow; c.fillRect(p.x - 55, p.y - 75, 110, 110); c.restore();
+    }
+    if (s.placement) {
+      const a = s.aim, valid = WW.placementCheck(s, a.x, a.y);
+      WW.ellipse(c, a.x, a.y, 28, 17, valid ? '#cbd59644' : '#d38e8b44', valid ? '#d3e4a1' : '#e6a6a1', 1.5);
+      if (['wall', 'fire'].includes(s.placement.kind)) WW.drawBuilding(c, { kind: s.placement.kind, x: a.x, y: a.y, hp: 100, maxHp: 100, fuel: 35 }, s, true);
+    }
+    for (const e of s.particles) { c.globalAlpha = Math.min(1, e.life * 2); c.fillStyle = e.color; c.fillRect(e.x, e.y, e.size, e.size); }
+    c.globalAlpha = 1;
+    for (const e of s.texts) { c.globalAlpha = Math.min(1, e.life * 3); WW.text(c, e.text, e.x, e.y, 10, e.color, 'monospace', 'center'); }
+    c.globalAlpha = 1;
+    const near = WW.nearest(s.resources, s.player, 80, r => r.left > 0);
+    if (near && !s.placement && s.mode === 'play') {
+      const label = 'E  ' + (near.kind === 'wood' ? 'GATHER WOOD' : near.kind === 'stone' ? 'CHIP FLINT' : 'PICK BERRIES');
+      const y = Math.min(near.y - (near.kind === 'wood' ? 103 : 47), s.player.y - 68);
+      WW.panel(c, near.x - 61, y - 12, 122, 20, '#173c37e6'); WW.text(c, label, near.x, y + 2, 9, '#f0dca5', 'monospace', 'center');
+    }
+    c.restore();
+    if (d.weather === 'rain') {
+      c.save(); c.strokeStyle = '#a7c9c84a'; c.lineWidth = 1;
+      for (let i = 0; i < 110; i++) {
+        const x = ((WW.hash(i, 71) * 900 - t * 90) % 900 + 900) % 900 - 40;
+        const y = (WW.hash(i, 94) * 570 + t * 260) % 570 - 50;
+        WW.line(c, [[x, y], [x - 7, y + 17]], '#a7c9c84a', 1);
+      }
+      c.restore();
+    }
+    if (d.weather === 'fog') {
+      for (let i = 0; i < 5; i++) {
+        const x = 100 + Math.sin(t * .03 + i) * 130 + i * 110, y = 140 + i % 3 * 80;
+        const g = c.createRadialGradient(x, y, 10, x, y, 180); g.addColorStop(0, '#b4c8b91a'); g.addColorStop(1, '#b4c8b900'); c.fillStyle = g; c.fillRect(x - 180, y - 180, 360, 360);
       }
     }
-
-    const player = state.player;
-    // Blink while invulnerable after a hit: hidden on every other tenth of a second.
-    if (player.invulnerable === 0 || Math.floor(player.invulnerable * 10) % 2 === 1) {
-      context.fillStyle = PALETTE.player;
-      context.fillRect(player.x, player.y, player.width, player.height);
-    }
-  }
-
-  function drawHud(state) {
-    context.textBaseline = 'top';
-    text(scoreLabel(state.score), 24, 20, 28, PALETTE.text, 'left');
-    text(levelLabel(state.level), FIELD.width / 2, 20, 28, PALETTE.text, 'center');
-    const firstLife = FIELD.width - 24 - LIVES * (LIFE_SIZE + LIFE_GAP) + LIFE_GAP;
-    text('Lives', firstLife - 12, 20, 28, PALETTE.text, 'right');
-    for (let life = 0; life < LIVES; life += 1) {
-      context.fillStyle = life < state.lives ? PALETTE.player : PALETTE.ground;
-      context.fillRect(firstLife + life * (LIFE_SIZE + LIFE_GAP), 24, LIFE_SIZE, LIFE_SIZE);
-    }
-  }
-
-  function drawPanel(title, lines, prompt) {
-    const height = PANEL.top + lines.length * PANEL.line + PANEL.bottom;
-    const x = (FIELD.width - PANEL.width) / 2;
-    const y = (FIELD.height - height) / 2;
-    context.fillStyle = PALETTE.panel;
-    context.fillRect(x, y, PANEL.width, height);
-    context.textBaseline = 'alphabetic';
-    text(title, FIELD.width / 2, y + 78, 48, PALETTE.text, 'center');
-    for (let index = 0; index < lines.length; index += 1) {
-      text(lines[index], FIELD.width / 2, y + PANEL.top + index * PANEL.line, 22, PALETTE.muted, 'center');
-    }
-    text(prompt, FIELD.width / 2, y + height - 40, 24, PALETTE.coin, 'center');
-  }
-
-  const TITLE_LINES = ['Dodge the red blocks. Catch the gold coins.', 'Move with ← → or A D.  Pause with P.', ''];
-  const PAUSED_LINES = ['The blocks will wait for you.'];
-  const OVER_LINES = ['', ''];
-
-  /** Paint one frame: the field, then the HUD or a panel for the screen the game is on. */
-  function draw(state, screen, best) {
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.fillStyle = PALETTE.backdrop;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
-    drawField(state);
-    if (screen === SCREEN_TITLE) {
-      TITLE_LINES[2] = bestLabel(best);
-      drawPanel('Block Dodger', TITLE_LINES, 'Press Space or click to start');
-      return;
-    }
-    drawHud(state);
-    if (screen === SCREEN_PAUSED) drawPanel('Paused', PAUSED_LINES, 'Press P to resume');
-    else if (screen === SCREEN_OVER) {
-      OVER_LINES[0] = finalLabel(state.score);
-      OVER_LINES[1] = bestLabel(best);
-      drawPanel('Game over', OVER_LINES, 'Press Space or click to play again');
-    }
-  }
-
-  resize();
-  window.addEventListener('resize', resize);
-  return { draw };
-}
+    const vignette = c.createRadialGradient(345, 232, 160, 345, 232, 470);
+    vignette.addColorStop(0, '#0e2c3000'); vignette.addColorStop(1, '#09252b66'); c.fillStyle = vignette; c.fillRect(0, 0, 768, 480);
+    WW.drawHUD(c, s);
+    if (s.mode !== 'play') WW.drawOverlay(c, s);
+  };
+})();

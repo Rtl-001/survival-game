@@ -1,16 +1,18 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// WICKWILD — tend the last little light on an island that wakes after sunset.
+// Walk the moss, harvest driftwood, flint and glowberries, and turn the day's finds
+// into fire, food and defenses. Fuel protects the keeper from velvet moths; walls
+// stop shellbacks, and a rain hood keeps precious firewood from washing away.
+// Survive three nights to release the beacon's seed, or try again after a death.
+// All artwork and sound are generated locally by the game's own small scripts.
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// Play with `node serve.ts` at localhost:8080, or open game/index.html directly.
+// The manager captures the four seeded scenes listed in shots.json. This entrypoint
+// preserves the kit's hand-in procedure: copy game/ and screenshots/ and use the
+// unchanged vendor library to build the dossier. It never submits the entry.
+// Local verification: mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// Review checkpoints are cover, gather, night and craft, all with seed 7. They
+// freeze the same renderer used in play; rain, firelight and effects use world
+// time rather than the screenshotter's clock. No build or asset download occurs.
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
