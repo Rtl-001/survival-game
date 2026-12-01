@@ -38,7 +38,7 @@
     WW.line(c, [[585, 41], [585 + Math.cos(a) * 13, 41 + Math.sin(a) * 13]], '#e3bd70', 2);
     WW.ellipse(c, 585 + Math.cos(a) * 13, 41 + Math.sin(a) * 13, 3, 3, '#edcf86');
     t(c, 'DAY ' + d.day + ' · ' + d.label, 616, 35, 10, WW.GOLD);
-    t(c, d.weather === 'rain' ? 'RAIN / FIRE FADES' : d.weather === 'fog' ? 'MIST / KEEP CLOSE' : 'CLEAR / FORAGE', 616, 53, 8, '#a4bead');
+    t(c, d.weather === 'rain' ? 'RAIN / FIRE FADES' : d.weather === 'fog' ? 'MIST / LIGHT SHRINKS' : 'CLEAR / FORAGE', 616, 53, 8, '#a4bead');
     t(c, '✦', 23, 94, 13, WW.GOLD);
     t(c, s.shot === 'gather' ? 'DAYLIGHT IS A RESOURCE. SPEND IT WELL.' : 'KEEP THE BEACON LIT. SURVIVE THREE NIGHTS.', 43, 92, 9, '#e5dcad');
     panel(c, 625, 91, 129, 248);
@@ -73,14 +73,20 @@
     panel(c, 479, 377, 128, 68);
     WW.icon(c, 'fire', 497, 406, .7);
     t(c, fire?.kind === 'fire' ? 'HEARTH' : 'BEACON', 514, 394, 9, '#cfbf8b');
-    t(c, fire ? Math.ceil(fire.fuel) + '%' : 'AWAY', 514, 415, 20, WW.GOLD, 'Georgia');
-    t(c, fire?.hood ? 'RAIN SHELTERED' : 'F : +29 / 1 WOOD', 491, 435, 8, '#b2bea0');
-    t(c, 'RAW  +13', 689, 394, 10, '#dba2a6', 'monospace', 'center');
-    t(c, 'ROAST  +31', 689, 412, 10, WW.GOLD, 'monospace', 'center');
-    t(c, 'C : 1 BERRY + 8 FIRE', 689, 432, 8, '#b1bea1', 'monospace', 'center');
+    t(c, fire ? Math.ceil(100 * fire.fuel / WW.TUNE.fuel.capacity) + '%' : 'AWAY', 514, 415, 20, WW.GOLD, 'Georgia');
+    t(c, fire?.hood ? 'RAIN SHELTERED' : 'F : +' + WW.TUNE.fuel.perWood + ' / 1 WOOD', 491, 435, 8, '#b2bea0');
+    t(c, 'RAW  +' + WW.TUNE.food.raw.hunger, 689, 394, 10, '#dba2a6', 'monospace', 'center');
+    t(c, 'ROAST  +' + WW.TUNE.food.roast.hunger, 689, 412, 10, WW.GOLD, 'monospace', 'center');
+    t(c, 'C : 1 BERRY + ' + WW.TUNE.food.cookingFire + ' FIRE', 689, 432, 8, '#b1bea1', 'monospace', 'center');
     c.fillStyle = '#112e32f5'; c.fillRect(0, 455, 768, 25);
     t(c, 'WASD move   E gather   CLICK / SPACE strike   Q eat   F fuel   C cook', 20, 471, 9, '#b8c6ac');
     t(c, 'H help  P pause  M sound', 748, 471, 8, '#8ca995', 'monospace', 'right');
+    if (s.nightBannerTimer > 0) {
+      c.save(); c.globalAlpha = Math.min(1, s.nightBannerTimer * 3);
+      panel(c, 80, 182, 608, 55, '#163334f2');
+      t(c, s.nightBanner, 384, 217, 24, WW.GOLD, 'Georgia', 'center');
+      c.restore();
+    }
   };
   WW.drawOverlay = (c, s) => {
     const t = WW.text;
@@ -98,9 +104,10 @@
     ] : s.mode === 'paused' ? ['The tide can wait.', 'Press P or Escape to return to the island.'] : [
       s.mode === 'won' ? 'You carried a small warmth through a great darkness.' : 'Another keeper will find the shell still warm.',
       `${s.nights} NIGHTS  /  ${s.gathered} GATHERED  /  ${s.built} BUILT  /  ${s.kills} CREATURES`,
-      'Score  ' + (s.nights * 500 + s.gathered * 4 + s.built * 45 + s.kills * 30),
+      'SCORE  ' + WW.score(s),
+      `NIGHTS ×${WW.TUNE.score.night} + GATHERED ×${WW.TUNE.score.gathered} + BUILT ×${WW.TUNE.score.built} + KILLS ×${WW.TUNE.score.kill}`,
     ];
-    lines.forEach((line, i) => t(c, line, 384, 204 + i * 21, 10, '#c4cfb1', 'monospace', 'center'));
+    lines.forEach((line, i) => t(c, line, 384, 204 + i * 21, line.startsWith('SCORE ') ? 22 : i === 3 && s.mode !== 'title' && s.mode !== 'help' ? 8 : 10, line.startsWith('SCORE ') ? WW.GOLD : '#c4cfb1', line.startsWith('SCORE ') ? 'Georgia' : 'monospace', 'center'));
     t(c, s.mode === 'title' ? '[ ENTER OR CLICK TO WAKE THE KEEPER ]' : s.mode === 'dead' || s.mode === 'won' ? '[ ENTER / R / CLICK TO BEGIN AGAIN ]' : s.mode === 'paused' ? '[ P / ESC TO RETURN ]' : '[ H / ESC TO RETURN ]', 384, 354, 11, WW.GOLD, 'monospace', 'center');
   };
 })();

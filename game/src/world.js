@@ -13,17 +13,21 @@
     }
     return {
       seed, rng, time: WW.START_TIME, elapsed: 0, mode: 'title', shot: null,
-      player: { x: 0, y: 72, hp: 100, hunger: 85, face: -.8, attack: 0, cooldown: 0, invulnerable: 0, tool: false },
+      player: { x: 0, y: 72, hp: 100, hunger: WW.TUNE.food.startHunger, face: -.8, attack: 0, cooldown: 0, invulnerable: 0, tool: false },
       inventory: { wood: 2, stone: 0, berry: 2, meal: 0 }, resources,
-      buildings: [{ kind: 'beacon', x: 0, y: -12, fuel: 46, hp: 180, maxHp: 180, hood: false }],
+      buildings: [{ kind: 'beacon', x: 0, y: -12, fuel: WW.TUNE.fuel.beaconStart, hp: 180, maxHp: 180, hood: false }],
       creatures: [], particles: [], texts: [], camera: { x: 0, y: 30 },
-      aim: { x: 75, y: 72 }, placement: null, gatherCooldown: 0, spawnTimer: 4,
+      aim: { x: 75, y: 72 }, placement: null, gatherCooldown: 0, spawnTimer: WW.TUNE.spawn.initialDelay,
       kills: 0, gathered: 0, built: 0, nights: 0, shake: 0, muted: false,
-      message: 'Gather before dusk. The dark is hungry.', messageTimer: 6,
+      message: 'Gather before dusk. The dark is hungry.', messageTimer: 6, nightBanner: '', nightBannerTimer: 0,
       weatherOverride: null, journal: [],
     };
   };
-  WW.notify = (s, text) => { s.message = text; s.messageTimer = 4; };
+  WW.notify = (s, text, seconds = 4, banner = false) => {
+    s.message = text; s.messageTimer = seconds;
+    if (banner) { s.nightBanner = text; s.nightBannerTimer = seconds; }
+  };
+  WW.score = s => s.nights * WW.TUNE.score.night + s.gathered * WW.TUNE.score.gathered + s.built * WW.TUNE.score.built + s.kills * WW.TUNE.score.kill;
   WW.burst = (s, x, y, color, count = 10) => {
     for (let i = 0; i < count; i++) {
       const a = s.rng() * Math.PI * 2, v = 14 + s.rng() * 65;

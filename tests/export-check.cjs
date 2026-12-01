@@ -30,14 +30,22 @@ try {
     assert.equal(logic(join(root, 'main.ts')), logic(join(kit, 'main.ts')), 'Dossier logic changed');
   }
   const scenes = JSON.parse(readFileSync(join(root, 'shots.json'), 'utf8'));
-  assert.deepEqual(scenes.map(s => new URLSearchParams(s.query).get('shot')), ['cover', 'gather', 'night', 'craft']);
+  assert.deepEqual(scenes.map(s => new URLSearchParams(s.query).get('shot')), ['cover', 'gather', 'night', 'craft', 'won', 'rain']);
+  for (const scene of scenes) {
+    assert.equal(new URLSearchParams(scene.query).get('seed'), '7');
+    const capture = join(qa, scene.name);
+    assert.ok(existsSync(capture), 'Missing review capture: ' + scene.name);
+    assert.ok(statSync(capture).size <= 262144, 'Oversized screenshot: ' + scene.name);
+  }
   if (!readdirSync(join(root, 'screenshots')).some(file => !file.startsWith('.'))) {
-    for (const scene of scenes) {
+    for (const scene of scenes.filter(s => ['1-cover.jpg', '3-night.jpg', '5-won.jpg', '6-rain.jpg'].includes(s.name))) {
       const capture = join(qa, scene.name), destination = join(root, 'screenshots', scene.name);
       assert.ok(existsSync(capture), 'Run node tests/browser-check.cjs before exporting without manager screenshots');
       copyFileSync(capture, destination); added.push(destination);
     }
   }
+  const protectedFiles = spawnSync('git', ['diff', '--exit-code', 'HEAD', '--', 'main.ts', 'vendor/', 'README.md', '.makefun/', 'LICENSE'], { cwd: root, encoding: 'utf8' });
+  assert.equal(protectedFiles.status, 0, 'A protected file changed: ' + protectedFiles.stdout);
   const temporary = mkdtempSync(join(qa, 'export-'));
   const outputs = ['a', 'b'].map(name => {
     const out = join(temporary, name);
@@ -51,7 +59,7 @@ try {
     exportedFiles: manifest(outputs[0]).length,
     dossierBytes: statSync(join(outputs[0], 'dossier.json')).size,
     dossierSHA256: hash(readFileSync(join(outputs[0], 'dossier.json'))),
-    identicalExports: true, unchangedKitLogic: true,
+    identicalExports: true, unchangedKitLogic: true, protectedFilesUnchanged: true,
     screenshotSource: added.length ? 'temporary real browser review renders; removed after verification' : 'manager screenshot set',
   };
   writeFileSync(join(qa, 'export-report.json'), JSON.stringify(report, null, 2) + '\n');

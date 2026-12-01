@@ -1,15 +1,17 @@
 /* Real Chromium checks over its native protocol; no npm dependencies.
  * CHROME_PATH=/path/to/chrome node tests/browser-check.cjs
- * Captures review images in .qa/. The manager owns final screenshots/. */
+ * Captures six review images in .qa/ and the four-image dossier selection. */
 const { spawn } = require('node:child_process');
-const { mkdirSync, writeFileSync, readFileSync, existsSync } = require('node:fs');
+const { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, unlinkSync } = require('node:fs');
 const { createHash } = require('node:crypto');
 const { join, resolve } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const assert = require('node:assert/strict');
+const createKeeperPilot = require('./keeper-pilot.cjs');
 const root = resolve(__dirname, '..'), qa = join(root, '.qa');
 mkdirSync(qa, { recursive: true });
 mkdirSync(join(qa, 'chrome'), { recursive: true });
+writeFileSync(join(qa, 'browser-result.json'), JSON.stringify({ status: 'running' }) + '\n');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const server = spawn(process.execPath, ['serve.ts', '--port', '8098'], { cwd: root, stdio: 'ignore' });
 const managed = !process.env.CHROME_PATH && existsSync('/opt/hatch/bin/hatch-chromium-sandbox');
@@ -27,6 +29,12 @@ browser.stderr.on('data', data => { browserLog = (browserLog + data).slice(-5000
 browser.stdio[3].on('error', () => {});
 browser.on('exit', code => { if (code) console.error('Browser exit ' + code + ': ' + browserLog); });
 const errors = [], external = [], report = {};
+function jpegSize(bytes) {
+  for (let i = 2; i + 9 < bytes.length; i += 2 + bytes.readUInt16BE(i + 2)) {
+    if ([0xc0, 0xc1, 0xc2].includes(bytes[i + 1])) return { width: bytes.readUInt16BE(i + 7), height: bytes.readUInt16BE(i + 5) };
+  }
+  throw new Error('Missing JPEG dimensions');
+}
 async function main() {
   let id = 0, sessionId, buffered = '';
   const pending = new Map();
@@ -36,6 +44,7 @@ async function main() {
       if (m.error) p.reject(new Error(JSON.stringify(m.error))); else p.resolve(m.result);
     }
     if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.text + ': ' + (m.params.exceptionDetails.exception?.description || ''));
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map(a => a.value || a.description).join(' '));
     if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errors.push(m.params.entry.text);
     if (m.method === 'Network.requestWillBeSent') {
       const url = m.params.request.url;
@@ -83,19 +92,32 @@ async function main() {
   await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable'); await send('Network.enable');
   if (managed) await send('Fetch.enable', { patterns: [{ urlPattern: 'http://127.0.0.1:8098/*' }] });
   await send('Emulation.setDeviceMetricsOverride', { width: 768, height: 480, deviceScaleFactor: 1, mobile: false });
-  const scenes = ['cover', 'gather', 'night', 'craft'];
-  for (const [i, scene] of scenes.entries()) {
-    const url = `http://127.0.0.1:8098/?shot=${scene}&seed=7`;
+  const scenes = JSON.parse(readFileSync(join(root, 'shots.json'), 'utf8'));
+  const dossierNames = ['1-cover.jpg', '3-night.jpg', '5-won.jpg', '6-rain.jpg'];
+  for (const scene of scenes) {
+    const url = 'http://127.0.0.1:8098/' + scene.query;
     await navigate(url);
     const image = await evaluate('document.querySelector("canvas").toDataURL()');
+    const firstShot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 92 });
     await wait(200);
     assert.equal(await evaluate('document.querySelector("canvas").toDataURL()'), image, scene + ' changed with wall-clock time');
     await navigate(url);
     assert.equal(await evaluate('document.querySelector("canvas").toDataURL()'), image, scene + ' changed after reload');
     const screenshot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 92 });
-    writeFileSync(join(qa, `${i + 1}-${scene}.jpg`), Buffer.from(screenshot.data, 'base64'));
-    report[scene] = await evaluate('({mode:Wickwild.state.mode,structures:Wickwild.state.buildings.length,creatures:Wickwild.state.creatures.length,time:Wickwild.state.time})');
+    assert.equal(screenshot.data, firstShot.data, scene.name + ' JPEG bytes changed after reload');
+    const bytes = Buffer.from(screenshot.data, 'base64');
+    assert.ok(bytes.length <= 262144, scene.name + ' exceeded the screenshot cap');
+    assert.deepEqual(jpegSize(bytes), { width: 768, height: 480 });
+    writeFileSync(join(qa, scene.name), bytes);
+    report[scene.name] = { ...await evaluate('({mode:Wickwild.state.mode,structures:Wickwild.state.buildings.length,creatures:Wickwild.state.creatures.length,time:Wickwild.state.time})'), bytes: bytes.length, width: 768, height: 480, byteStable: true };
   }
+  // The protected kit accepts four images. Keep all six review captures, and
+  // export cover/night/win/rain so both new R2 scenes reach the dossier.
+  for (const name of dossierNames) writeFileSync(join(root, 'screenshots', name), readFileSync(join(qa, name)));
+  for (const name of readdirSync(join(root, 'screenshots'))) {
+    if (/^[1-6]-(cover|gather|night|craft|won|rain)\.jpg$/.test(name) && !dossierNames.includes(name)) unlinkSync(join(root, 'screenshots', name));
+  }
+  report.dossierSelection = dossierNames;
   await navigate('http://127.0.0.1:8098/');
   assert.equal(await evaluate('Wickwild.state.mode'), 'title');
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter' });
@@ -142,8 +164,10 @@ async function main() {
     const s = Wickwild.state, destination = {x:40,y:40};
     for (let i = 0; i < 180 && WW.distance(s.player,destination) > 10; i++) WW.step(s,1/60,{x:destination.x-s.player.x,y:destination.y-s.player.y});
   })()`);
+  await evaluate('Wickwild.state.buildings[0].fuel = 10');
   const oldFuel = await evaluate('Wickwild.state.buildings[0].fuel'); await key('f', 'KeyF');
-  assert.ok(await evaluate('Wickwild.state.buildings[0].fuel') > oldFuel + 20, 'F did not refuel');
+  const capacity = await evaluate('WW.TUNE.fuel.capacity');
+  assert.ok(Math.abs(await evaluate('Wickwild.state.buildings[0].fuel') - Math.min(capacity, oldFuel + 22)) < .3, 'F did not refuel');
   await key('c', 'KeyC'); assert.equal(await evaluate('Wickwild.state.inventory.meal'), 1, 'C did not cook');
   await key('q', 'KeyQ'); assert.equal(await evaluate('Wickwild.state.inventory.meal'), 0, 'Q did not eat');
   await key('p', 'KeyP'); const pausedTime = await evaluate('Wickwild.state.time'); await wait(180);
@@ -155,14 +179,74 @@ async function main() {
   await key('Enter', 'Enter'); assert.equal(await evaluate('Wickwild.state.mode'), 'play');
   assert.equal(await evaluate('Wickwild.state.player.hp'), 100);
   report.mouseAndActions = 'craft/place, fuel, cook, eat, pause, help, death and restart passed';
+  report.wallRegression = await evaluate(`(() => {
+    const s = Wickwild.state; s.player.x = 400; s.player.y = 0; s.resources = []; s.buildings = [];
+    s.inventory.wood = 3; s.inventory.stone = 1; WW.chooseRecipe(s, 1);
+    if (WW.placementCheck(s,434,0) || !WW.build(s,434.001,0)) throw new Error('Wall clearance regression');
+    for (const [x,y] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
+      s.player.x = 400; s.player.y = 0; WW.step(s,1/60,{x,y});
+      if (x && (s.player.x-400)*x <= 0 || y && s.player.y*y <= 0) throw new Error('Wall trapped a movement direction');
+    }
+    return {wallDistance:34.001,directionsPassed:8};
+  })()`);
   await navigate(pathToFileURL(join(root, 'game/index.html')).href + '?shot=night&seed=7');
   assert.equal(await evaluate('Wickwild.state.shot'), 'night');
   report.fileProtocol = 'passed';
+
+  // Only the test clock is accelerated. The production RAF loop, fixed physics,
+  // keyboard/mouse handlers, resource costs and outcomes all run unchanged.
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const nativeFrame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = callback => nativeFrame(now => callback(now * 4));
+  }` });
+  await navigate('http://127.0.0.1:8098/'); await key('Enter', 'Enter');
+  await evaluate(`(() => {
+    const plan = (${createKeeperPilot.toString()})(WW, () => Wickwild.state);
+    const held = new Set(), canvas = document.querySelector('canvas');
+    const keyEvent = (type,key) => window.dispatchEvent(new KeyboardEvent(type,{key,bubbles:true}));
+    window.__keeperRun = {refuels:[0,0,0],checkpoints:[],startedAt:performance.now()};
+    const timer = setInterval(() => {
+      const s = Wickwild.state, run = window.__keeperRun;
+      if (s.mode !== 'play') {
+        for (const key of held) keyEvent('keyup',key);
+        clearInterval(timer); run.finished = true; return;
+      }
+      const input = plan(), wanted = new Set();
+      if (input.x > 6) wanted.add('d'); else if (input.x < -6) wanted.add('a');
+      if (input.y > 6) wanted.add('s'); else if (input.y < -6) wanted.add('w');
+      if (input.gather) wanted.add('e'); if (input.attack) wanted.add(' ');
+      for (const key of held) if (!wanted.has(key)) { keyEvent('keyup',key); held.delete(key); }
+      for (const key of wanted) if (!held.has(key)) { keyEvent('keydown',key); held.add(key); }
+      const point = WW.worldToScreen(s,input.aim.x,input.aim.y), rect = canvas.getBoundingClientRect();
+      canvas.dispatchEvent(new PointerEvent('pointermove',{clientX:rect.left+point.x*rect.width/768,clientY:rect.top+point.y*rect.height/480,bubbles:true}));
+      for (const key of input.press) {
+        const wood = s.inventory.wood;
+        keyEvent('keydown',key); keyEvent('keyup',key);
+        if (key === 'f' && s.inventory.wood < wood && WW.daynight(s).night) run.refuels[s.nights]++;
+      }
+      if (run.checkpoints.length < s.nights) run.checkpoints.push({night:s.nights,hp:s.player.hp,hunger:s.player.hunger,kills:s.kills,wood:s.inventory.wood});
+    }, 50);
+  })()`);
+  let full;
+  for (let i = 0; i < 180; i++) {
+    await wait(1000);
+    full = await evaluate(`({mode:Wickwild.state.mode,elapsed:Wickwild.state.elapsed,nights:Wickwild.state.nights,hp:Wickwild.state.player.hp,hunger:Wickwild.state.player.hunger,gathered:Wickwild.state.gathered,built:Wickwild.state.built,kills:Wickwild.state.kills,score:WW.score(Wickwild.state),refuels:window.__keeperRun.refuels,checkpoints:window.__keeperRun.checkpoints})`);
+    writeFileSync(join(qa, 'full-run-progress.json'), JSON.stringify(full, null, 2) + '\n');
+    if (i % 10 === 0) console.log('Full browser run: ' + JSON.stringify(full));
+    if (full.mode !== 'play') break;
+  }
+  assert.equal(full.mode, 'won', 'Controls-only browser run did not survive: ' + JSON.stringify(full));
+  assert.equal(full.nights, 3); assert.ok(full.elapsed > 381); assert.ok(full.gathered > 30); assert.ok(full.built >= 2); assert.ok(full.kills > 0);
+  assert.ok(full.refuels.every(n => n > 0), 'Browser run skipped a nightly refuel');
+  report.fullRun = { ...full, clockScale: 4, controlsOnly: true };
+  const victory = await send('Page.captureScreenshot', { format: 'jpeg', quality: 92 });
+  writeFileSync(join(qa, 'full-run-won.jpg'), Buffer.from(victory.data, 'base64'));
   assert.deepEqual(errors, [], 'Browser console errors'); assert.deepEqual(external, [], 'External requests');
   report.errors = errors; report.externalRequests = external;
   writeFileSync(join(qa, 'browser-report.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report, null, 2));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => {
+  writeFileSync(join(qa, 'browser-result.json'), JSON.stringify({exitCode:process.exitCode || 0,errors,external}) + '\n');
   browser.kill(); server.kill(); browser.stdio[3].destroy(); browser.stdio[4].destroy(); browser.stderr.destroy(); browser.unref(); server.unref();
 });

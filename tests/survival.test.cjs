@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
+const createKeeperPilot = require('./keeper-pilot.cjs');
 const context = vm.createContext({ Math, console });
 context.window = context;
 for (const file of ['config', 'random', 'world', 'daynight', 'crafting', 'creatures', 'survival', 'shots']) {
@@ -49,16 +50,27 @@ test('striking kills creatures and recovers flint', () => {
 test('death, three dawns and restart states are reachable', () => {
   const s = fresh(); W.damage(s, 100); assert.equal(s.mode, 'dead');
   const live = fresh();
-  for (let i = 1; i <= 3; i++) { live.time = W.CYCLE * i - .01; W.step(live, .02); }
+  for (let i = 1; i <= 3; i++) {
+    live.time = W.CYCLE * i - .01; W.step(live, .02);
+    assert.equal(live.mode, 'play'); assert.equal(live.nights, i - 1);
+    live.time = W.CYCLE * (i + W.TUNE.day.dawn) - .01; W.step(live, .02);
+    assert.equal(live.nights, i); assert.match(live.message, new RegExp('DAWN • Night ' + i + ' survived'));
+  }
   assert.equal(live.mode, 'won'); assert.equal(live.nights, 3);
   assert.equal(fresh().player.hp, 100);
 });
-test('four named screenshots are seeded repeatable states and show gameplay', () => {
-  for (const name of ['cover', 'gather', 'night', 'craft']) {
+test('six named screenshots are seeded repeatable states with real settlement and refueling', () => {
+  for (const name of ['cover', 'gather', 'night', 'craft', 'won', 'rain']) {
     const a = W.stageShot(name, 7), b = W.stageShot(name, 7);
     assert.equal(JSON.stringify(a), JSON.stringify(b));
-    assert.equal(a.mode, 'play'); assert.ok(a.buildings.length >= 2);
+    assert.equal(a.mode, name === 'won' ? 'won' : 'play'); assert.ok(a.buildings.length >= 2);
     assert.ok(a.inventory.wood > 0);
+    if (name === 'won') { assert.equal(a.nights, 3); assert.ok(W.daynight(a).phase > .07); assert.equal(W.score(a), 2937); }
+    if (name === 'rain') {
+      assert.equal(a.buildings[0].hood, false); assert.equal(a.buildings[0].fuel, 22);
+      assert.ok(a.texts.some(t => t.text === '+22 FIRE'));
+      assert.ok(W.lightRadius(a.buildings[0], a) < W.TUNE.light.beacon * .8);
+    }
   }
 });
 
@@ -70,36 +82,101 @@ test('an unfed keeper starves even inside a safe, lit camp', () => {
 
 test('a full foraging, crafting and defensive run survives three nights', () => {
   const s = fresh(), dt = 1 / 30;
-  let target = null, finishedResource = null;
+  const plan = createKeeperPilot(W, () => s);
+  const refuels = [0, 0, 0];
   for (let tick = 0; tick < 16000 && s.mode === 'play'; tick++) {
-    const p = s.player, d = W.daynight(s), fire = s.buildings[0];
-    if (s.inventory.wood >= 4 && s.inventory.stone >= 3 && !p.tool) { W.chooseRecipe(s, 2); W.build(s, p.x, p.y); }
-    if (W.distance(p, fire) < 105) {
-      if (s.inventory.wood >= 6 && s.inventory.stone >= 2 && !fire.hood) { W.chooseRecipe(s, 3); W.build(s, p.x, p.y); }
-      if (fire.fuel < 67 && s.inventory.wood) W.fuel(s);
-      if (p.hunger < 73 && !s.inventory.meal && s.inventory.berry && fire.fuel > 16) W.cook(s);
+    const input = plan();
+    for (const key of input.press) {
+      if (key === '3' || key === '4') { W.chooseRecipe(s, Number(key) - 1); W.build(s, s.player.x, s.player.y); }
+      if (key === 'f') { W.fuel(s); if (W.daynight(s).night) refuels[s.nights]++; }
+      if (key === 'c') W.cook(s);
+      if (key === 'q') W.eat(s);
     }
-    if (p.hunger < 66 && (s.inventory.meal || s.inventory.berry)) W.eat(s);
-    let gather = false;
-    if (d.night || d.phase > .54) target = { x: 62, y: 28 };
-    else {
-      const needed = !p.tool && s.inventory.stone < 3 ? 'stone' : s.inventory.wood < 18 ? 'wood' : s.inventory.berry < 8 ? 'berry' : !fire.hood && s.inventory.stone < 2 ? 'stone' : null;
-      if (needed) {
-        const r = W.nearest(s.resources, p, 2000, r => r.kind === needed && r.left > 0 && r !== finishedResource);
-        target = r;
-        if (r && W.distance(p, r) < 65) { const old = r.left; W.gather(s); gather = true; if (old && !r.left) finishedResource = r; }
-      } else target = fire;
-    }
-    const threat = W.nearest(s.creatures, p, 117);
-    const destination = target || fire;
-    const distance = W.distance(p, destination);
-    W.step(s, dt, {
-      x: !gather && distance > 25 ? destination.x - p.x : 0,
-      y: !gather && distance > 25 ? destination.y - p.y : 0,
-      attack: !!threat,
-      aim: threat || { x: p.x + 70, y: p.y },
-    });
+    W.step(s, dt, input);
   }
   assert.equal(s.mode, 'won', JSON.stringify({ hp: s.player.hp, hunger: s.player.hunger, time: s.time, inventory: s.inventory, gathered: s.gathered, kills: s.kills }));
   assert.ok(s.gathered > 30); assert.ok(s.built >= 2); assert.ok(s.kills > 0);
+  assert.ok(refuels.every(n => n > 0), 'Each night must need a refuel');
+});
+
+test('walls reject feet and enforce 60px spacing; the closest legal wall leaves all eight exits free', () => {
+  for (const [wx, wy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const s = fresh(); s.player.x = 400; s.player.y = 0; s.inventory = { wood: 3, stone: 1, berry: 0, meal: 0 };
+      W.chooseRecipe(s, 1);
+      assert.equal(W.placementCheck(s, 400, 0), false);
+      assert.equal(W.placementCheck(s, 400 + wx * 34, wy * 34), false);
+      assert.equal(W.build(s, 400 + wx * 34.001, wy * 34.001), true);
+      const x = s.player.x, y = s.player.y;
+      W.step(s, 1 / 60, { x: dx, y: dy });
+      assert.ok(dx ? (s.player.x - x) * dx > 0 : s.player.x === x);
+      assert.ok(dy ? (s.player.y - y) * dy > 0 : s.player.y === y);
+    }
+  }
+  const s = fresh(); s.player.x = 400; s.player.y = 0; s.inventory.wood = 9; s.inventory.stone = 3;
+  W.chooseRecipe(s, 1); assert.equal(W.build(s, 450, 0), true);
+  W.chooseRecipe(s, 1); assert.equal(W.placementCheck(s, 509.999, 0), false); assert.equal(W.placementCheck(s, 510, 0), true);
+});
+
+test('the tightest legal five-wall ring still lets the keeper walk out', () => {
+  const radius = Math.max(W.TUNE.build.wallPlayerClearance, W.TUNE.build.wallSpacing / (2 * Math.sin(Math.PI / 5))) + .001;
+  let maxDisplacement = 0;
+  for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const s = fresh(); s.player.x = 400; s.player.y = 0; s.resources = []; s.buildings = [];
+    s.inventory.wood = 15; s.inventory.stone = 5;
+    const origin = { x: s.player.x, y: s.player.y };
+    for (let i = 0; i < 5; i++) {
+      const angle = i * Math.PI * 2 / 5;
+      W.chooseRecipe(s, 1);
+      assert.equal(W.build(s, origin.x + Math.cos(angle) * radius, origin.y + Math.sin(angle) * radius), true);
+    }
+    for (let tick = 0; tick < 180; tick++) W.step(s, 1 / 60, { x, y });
+    maxDisplacement = Math.max(maxDisplacement, W.distance(s.player, origin));
+  }
+  assert.ok(maxDisplacement > 250, 'The keeper is trapped: maximum displacement ' + maxDisplacement.toFixed(1) + 'px');
+});
+
+test('fuel adds exactly 22, caps at 52, and cannot cover an entire clear hooded night', () => {
+  const s = fresh(), fire = s.buildings[0];
+  W.fuel(s); assert.equal(fire.fuel, 52); assert.equal(s.inventory.wood, 1);
+  s.player.y = 45; fire.fuel = 5; s.inventory.wood = 2;
+  W.fuel(s); assert.equal(fire.fuel, 27); assert.equal(s.inventory.wood, 1); assert.equal(s.texts.at(-1).text, '+22 FIRE');
+  fire.fuel = 40; W.fuel(s); assert.equal(fire.fuel, 52);
+  fire.hood = true; s.weatherOverride = 'clear'; s.time = W.CYCLE * .6;
+  W.step(s, 1); assert.ok(Math.abs(fire.fuel - 51.15) < 1e-8);
+  assert.ok(W.TUNE.fuel.capacity / W.TUNE.fuel.nightBurn < (1 + W.TUNE.day.dawn - W.TUNE.day.night) * W.CYCLE);
+});
+
+test('fog shrinks even a hooded beacon to 85%; rain shrinks exposed light to 80%', () => {
+  const s = fresh(), f = s.buildings[0]; s.weatherOverride = 'clear'; const clear = W.lightRadius(f, s);
+  f.hood = true; s.weatherOverride = 'fog'; assert.ok(Math.abs(W.lightRadius(f, s) - clear * .85) < 1e-8);
+  f.hood = false; s.weatherOverride = 'rain'; assert.ok(Math.abs(W.lightRadius(f, s) - clear * .8) < 1e-8);
+});
+
+test('moths enter the last 12px of light, then recoil', () => {
+  const s = fresh(); s.time = W.CYCLE * .7; s.weatherOverride = 'clear';
+  const f = s.buildings[0], radius = W.lightRadius(f, s);
+  s.player.x = radius + 50; s.player.y = f.y;
+  const probe = W.spawnCreature(s, 'moth', radius - 6, f.y), inner = W.spawnCreature(s, 'moth', radius - 18, f.y);
+  const x1 = probe.x, x2 = inner.x;
+  W.updateCreatures(s, .02); assert.ok(probe.x > x1); assert.ok(inner.x > x2);
+  // The outer moth advanced toward the keeper; put the keeper inside to distinguish recoil.
+  s.player.x = 0; const x3 = probe.x; W.updateCreatures(s, .02); assert.ok(probe.x < x3);
+});
+
+test('spawn curves are 6.0/4.6/3.2s with 69%/60%/51% moth thresholds', () => {
+  [1, 2, 3].forEach((day, i) => {
+    const s = fresh(); s.time = W.CYCLE * (day - 1 + .7); s.spawnTimer = 0;
+    s.rng = () => [.68, .59, .50][i]; W.updateCreatures(s, .01);
+    assert.ok(Math.abs(s.spawnTimer - [6, 4.6, 3.2][i]) < 1e-8); assert.equal(s.creatures[0].kind, 'moth');
+    s.creatures = []; s.spawnTimer = 0; s.rng = () => [.70, .61, .52][i]; W.updateCreatures(s, .01);
+    assert.equal(s.creatures[0].kind, 'shellback');
+  });
+});
+
+test('night transition announces a centered 2.5-second banner exactly once', () => {
+  const s = fresh(); s.time = W.CYCLE * W.TUNE.day.night - .01;
+  W.step(s, .02); assert.equal(s.nightBanner, 'NIGHT 1 — THE ISLAND HUNGERS'); assert.equal(s.nightBannerTimer, 2.5);
+  W.notify(s, 'A pickup must not erase the night banner.'); W.step(s, .5);
+  assert.equal(s.nightBannerTimer, 2); W.step(s, 2.01); assert.equal(s.nightBannerTimer, 0);
 });

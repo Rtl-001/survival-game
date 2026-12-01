@@ -22,21 +22,21 @@
     s.creatures = s.creatures.filter(c => c.hp > 0);
   };
   WW.updateCreatures = (s, dt) => {
-    const d = WW.daynight(s), p = s.player;
+    const d = WW.daynight(s), p = s.player, t = WW.TUNE.spawn;
     if (d.night) {
       s.spawnTimer -= dt;
-      if (s.spawnTimer <= 0 && s.creatures.length < 12) {
+      if (s.spawnTimer <= 0 && s.creatures.length < t.limit) {
         const a = s.rng() * Math.PI * 2;
-        WW.spawnCreature(s, s.rng() < .72 ? 'moth' : 'shellback', p.x + Math.cos(a) * 330, p.y + Math.sin(a) * 255);
-        s.spawnTimer = Math.max(3, 8 - d.day * .8);
+        WW.spawnCreature(s, s.rng() < Math.max(t.mothMinimum, t.mothBase - d.day * t.mothPerDay) ? 'moth' : 'shellback', p.x + Math.cos(a) * t.radiusX, p.y + Math.sin(a) * t.radiusY);
+        s.spawnTimer = Math.max(t.minimum, t.base - d.day * t.perDay);
       }
-    } else s.spawnTimer = Math.min(s.spawnTimer, 3);
+    } else s.spawnTimer = Math.min(s.spawnTimer, t.dayGrace);
     for (const c of s.creatures) {
       c.hit = Math.max(0, c.hit - dt); c.cooldown -= dt; c.stun -= dt;
       let target = p, flee = false;
       const fire = WW.nearest(s.buildings, c, 350, b => 'fuel' in b && b.hp > 0 && b.fuel > 0);
       if (c.kind === 'moth') {
-        if (!d.night || fire && WW.distance(c, fire) < WW.lightRadius(fire, s) + 18) { target = fire || p; flee = true; }
+        if (!d.night || fire && WW.distance(c, fire) < WW.lightRadius(fire, s) - WW.TUNE.light.mothInset) { target = fire || p; flee = true; }
       } else if (fire) target = fire;
       const angle = Math.atan2(target.y - c.y, target.x - c.x) + Math.sin(s.time * 2 + c.phase) * .12;
       const speed = (c.kind === 'moth' ? 51 + d.day * 3 : 32 + d.day * 2) * (flee ? -1 : 1);

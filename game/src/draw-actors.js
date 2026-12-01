@@ -45,6 +45,18 @@
         p(c, [[-50, -82], [-16, -104], [12, -109], [52, -83], [27, -79], [4, -85], [-22, -77]], '#527c61');
         l(c, [[-38, -83], [9, -103], [36, -84]], '#a3b583', 1.8);
       }
+      if (b.kind === 'beacon') {
+        const fuel = WW.clamp(b.fuel / WW.TUNE.fuel.capacity, 0, 1), start = -Math.PI / 2;
+        c.save(); c.lineWidth = 2.5;
+        c.beginPath(); c.ellipse(0, -40, 46, 48, 0, start, start + Math.PI * 2);
+        c.strokeStyle = '#e9b96333'; c.stroke();
+        // World time keeps the low-fuel blink reproducible in screenshot scenes.
+        if (b.fuel < WW.TUNE.fuel.low && Math.floor(s.time * WW.TUNE.ui.fuelBlinkHz * 2) % 2) c.globalAlpha *= .18;
+        c.beginPath(); c.ellipse(0, -40, 46, 48, 0, start, start + Math.PI * 2 * fuel);
+        c.strokeStyle = WW.GOLD; c.stroke();
+        e(c, Math.cos(start + Math.PI * 2 * fuel) * 46, -40 + Math.sin(start + Math.PI * 2 * fuel) * 48, 2.5, 2.5, WW.GOLD);
+        c.restore();
+      }
     }
     if (b.hp < b.maxHp) { c.fillStyle = '#233d38'; c.fillRect(-20, 9, 40, 3); c.fillStyle = '#d7af78'; c.fillRect(-20, 9, 40 * b.hp / b.maxHp, 3); }
     c.restore();

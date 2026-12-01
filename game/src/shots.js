@@ -3,12 +3,12 @@
   WW.stageShot = function stageShot(name, seed) {
     const s = WW.createWorld(seed);
     s.mode = 'play'; s.muted = true;
-    s.shot = ['cover', 'gather', 'night', 'craft'].includes(name) ? name : 'cover';
+    s.shot = ['cover', 'gather', 'night', 'craft', 'won', 'rain'].includes(name) ? name : 'cover';
     s.inventory = { wood: 16, stone: 11, berry: 7, meal: 3 };
     s.player.x = 32; s.player.y = 80; s.player.face = -.4;
     s.camera = { x: 10, y: 20 };
     s.time = WW.CYCLE * .565; s.player.hp = 87; s.player.hunger = 68;
-    s.buildings[0].fuel = 71;
+    s.buildings[0].fuel = WW.TUNE.fuel.capacity * .71;
     // Keep a worked clearing around this saved camp, with forage at its edges.
     s.resources = s.resources.filter(r => !(r.x > -70 && r.x < 278 && r.y > -100 && r.y < 162));
     s.resources.push(WW.makeResource('stone', -83, 129, 9), WW.makeResource('berry', -171, -28, 10));
@@ -31,17 +31,32 @@
       s.camera = { x: 21, y: 21 }; s.buildings[0].hood = true;
       s.inventory.wood += 6; s.inventory.stone += 3;
       WW.chooseRecipe(s, 0); WW.build(s, -108, 58);
-      s.buildings[0].fuel = 58;
+      s.buildings[0].fuel = WW.TUNE.fuel.capacity * .58;
       WW.spawnCreature(s, 'moth', 160, -32); WW.spawnCreature(s, 'moth', -158, 9);
       WW.spawnCreature(s, 'shellback', 170, 91); WW.spawnCreature(s, 'shellback', 254, 13);
+      WW.spawnCreature(s, 'shellback', -35, 100); WW.spawnCreature(s, 'shellback', 80, 105);
       WW.burst(s, 145, 85, '#efbe8b', 12); s.texts = [];
       WW.notify(s, 'The hood saves fuel. The bramble holds. Keep swinging.');
-    } else {
+      s.nightBanner = 'NIGHT 1 — THE ISLAND HUNGERS'; s.nightBannerTimer = WW.TUNE.ui.nightBannerSeconds;
+    } else if (s.shot === 'craft') {
       s.time = WW.CYCLE * .45; s.weatherOverride = 'fog';
       s.player.x = -44; s.player.y = 62; s.player.face = .2;
       s.camera = { x: 0, y: 18 }; s.buildings[0].hood = true;
       WW.chooseRecipe(s, 1); s.aim = { x: 81, y: 77 };
       WW.spawnCreature(s, 'shellback', 244, 8);
+    } else if (s.shot === 'won') {
+      s.time = (3 + WW.TUNE.day.dawn) * WW.CYCLE - .01;
+      s.nights = 2; s.gathered = 108; s.built = 7; s.kills = 23;
+      s.player.tool = true; s.player.hp = 72; s.player.hunger = 54;
+      s.buildings[0].hood = true; s.buildings[0].fuel = WW.TUNE.fuel.capacity * .65;
+      WW.step(s, .02);
+    } else if (s.shot === 'rain') {
+      s.time = WW.CYCLE * .765; s.weatherOverride = 'rain';
+      s.player.x = 51; s.player.y = 29; s.player.face = -2.6;
+      s.camera = { x: 4, y: 8 }; s.buildings[0].hood = false; s.buildings[0].fuel = 0;
+      WW.fuel(s);
+      WW.spawnCreature(s, 'moth', 125, 66); WW.spawnCreature(s, 'shellback', 218, -18);
+      WW.notify(s, 'RAIN • Exposed light ×' + WW.TUNE.light.rain.toFixed(2) + '. One wood restores ' + WW.TUNE.fuel.perWood + ' fire.');
     }
     return s;
   };

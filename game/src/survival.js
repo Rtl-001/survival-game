@@ -25,33 +25,36 @@
   };
   WW.step = function survivalStep(s, dt, input = {}) {
     if (s.mode !== 'play') return;
-    const before = WW.daynight(s), p = s.player;
+    const before = WW.daynight(s), p = s.player, food = WW.TUNE.food;
     s.time += dt; s.elapsed += dt;
     p.cooldown = Math.max(0, p.cooldown - dt); p.attack = Math.max(0, p.attack - dt); p.invulnerable = Math.max(0, p.invulnerable - dt);
-    s.gatherCooldown = Math.max(0, s.gatherCooldown - dt); s.messageTimer -= dt; s.shake = Math.max(0, s.shake - dt);
+    s.gatherCooldown = Math.max(0, s.gatherCooldown - dt); s.messageTimer -= dt; s.nightBannerTimer = Math.max(0, s.nightBannerTimer - dt); s.shake = Math.max(0, s.shake - dt);
     const d = WW.daynight(s);
-    if (d.day > before.day) {
-      s.nights++; WW.notify(s, 'DAWN • Night ' + s.nights + ' survived. The island breathes again.'); WW.sound('dawn', s.muted);
-      p.hp = Math.min(100, p.hp + 13);
+    if (before.label !== 'NIGHT' && d.label === 'NIGHT') {
+      WW.notify(s, 'NIGHT ' + d.day + ' — THE ISLAND HUNGERS', WW.TUNE.ui.nightBannerSeconds, true);
+    }
+    if (d.phase > WW.TUNE.day.dawn && d.day - 1 > s.nights) {
+      s.nights = d.day - 1; WW.notify(s, 'DAWN • Night ' + s.nights + ' survived. The island breathes again.'); WW.sound('dawn', s.muted);
+      p.hp = Math.min(100, p.hp + food.dawnHeal);
       if (s.nights >= 3) { s.mode = 'won'; return; }
     }
     const len = Math.hypot(input.x || 0, input.y || 0) || 1;
     const speed = d.weather === 'rain' && !WW.inLight(s, p) ? 105 : 123;
     const nx = p.x + (input.x || 0) / len * speed * dt, ny = p.y + (input.y || 0) / len * speed * dt;
-    if (WW.onLand(nx, ny, 25) && !s.buildings.some(b => b.kind === 'wall' && b.hp > 0 && WW.distance(b, { x: nx, y: ny }) < 27)) { p.x = nx; p.y = ny; }
+    if (WW.onLand(nx, ny, 25) && !s.buildings.some(b => b.kind === 'wall' && b.hp > 0 && WW.distance(b, { x: nx, y: ny }) < WW.TUNE.build.wallCollision)) { p.x = nx; p.y = ny; }
     if (input.aim) { s.aim = input.aim; p.face = Math.atan2(input.aim.y - p.y, input.aim.x - p.x); }
     if (input.gather) WW.gather(s);
     if (input.attack && !s.placement) WW.attack(s);
-    p.hunger = Math.max(0, p.hunger - dt * (.35 + (len > 1 ? .04 : 0)));
+    p.hunger = Math.max(0, p.hunger - dt * (food.hungerDrain + (len > 1 ? food.movementDrain : 0)));
     if (!p.hunger) {
       // Starvation is continuous; combat invulnerability must not slow it down.
-      p.hp = Math.max(0, p.hp - dt * 2.4);
+      p.hp = Math.max(0, p.hp - dt * food.starvation);
       if (!p.hp) { s.mode = 'dead'; WW.notify(s, 'Even a bright wick needs a fed keeper.'); }
     }
-    else if (p.hunger > 65 && WW.inLight(s, p)) p.hp = Math.min(100, p.hp + dt * .23);
+    else if (p.hunger > food.healAbove && WW.inLight(s, p)) p.hp = Math.min(100, p.hp + dt * food.healRate);
     for (const b of s.buildings) if ('fuel' in b && b.hp > 0) {
-      const burn = d.night ? .62 : .29;
-      b.fuel = Math.max(0, b.fuel - dt * burn * (d.weather === 'rain' && !b.hood ? 1.8 : 1));
+      const t = WW.TUNE.fuel, burn = d.night ? t.nightBurn : t.dayBurn;
+      b.fuel = Math.max(0, b.fuel - dt * burn * (d.weather === 'rain' && !b.hood ? t.rainBurn : 1));
     }
     for (const r of s.resources) {
       r.flash = Math.max(0, r.flash - dt);
