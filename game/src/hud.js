@@ -41,7 +41,7 @@
     t(c, d.weather === 'rain' ? 'RAIN / FIRE FADES' : d.weather === 'fog' ? 'MIST / LIGHT SHRINKS' : 'CLEAR / FORAGE', 616, 53, 8, '#a4bead');
     if (!cover) {
       t(c, '✦', 23, 94, 13, WW.GOLD);
-      t(c, s.shot === 'gather' ? 'DAYLIGHT IS A RESOURCE. SPEND IT WELL.' : 'KEEP THE BEACON LIT. SURVIVE THREE NIGHTS.', 43, 92, 9, '#e5dcad');
+      t(c, s.shot === 'gather' ? 'YOUR LAMP DRAWS MOTHS. GATHER FAST — OR FALL BACK.' : 'KEEP THE BEACON LIT. SURVIVE THREE NIGHTS.', 43, 92, 9, '#e5dcad');
       panel(c, 625, 91, 129, 248);
       t(c, 'FIELDCRAFT', 639, 110, 11, '#e5c888');
       WW.line(c, [[637, 119], [741, 119]], '#607b65');

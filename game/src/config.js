@@ -15,6 +15,7 @@ WW.TUNE = {
     beaconStart: 43, hearthStart: 35, refuelCeiling: .83, low: 20,
   },
   light: { beacon: 142, hearth: 113, minimum: .62, fullAt: 35, rain: .8, fog: .85, mothInset: 12 },
+  lantern: { radius: 70, lure: 200, flickerSeconds: .8, flickerHz: 18, pulse: .22, particles: 6 },
   spawn: {
     minimum: 2.8, base: 7.4, perDay: 1.4,
     mothMinimum: .5, mothBase: .78, mothPerDay: .09,

@@ -17,6 +17,7 @@
       inventory: { wood: 2, stone: 0, berry: 2, meal: 0 }, resources,
       buildings: [{ kind: 'beacon', x: 0, y: -12, fuel: WW.TUNE.fuel.beaconStart, pulse: 0, hp: 180, maxHp: 180, hood: false }],
       creatures: [], particles: [], texts: [], camera: { x: 0, y: 30 },
+      lanternFlicker: 0, lanternNoticeNight: null,
       aim: { x: 75, y: 72 }, placement: null, gatherCooldown: 0, spawnTimer: WW.TUNE.spawn.initialDelay,
       kills: 0, gathered: 0, built: 0, nights: 0, shake: 0, muted: false,
       message: 'Gather before dusk. The dark is hungry.', messageTimer: 6, nightBanner: '', nightBannerTimer: 0,

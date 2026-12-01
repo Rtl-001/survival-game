@@ -42,6 +42,76 @@ test('moths flee light while shellbacks close in on the fire', () => {
   const a = W.spawnCreature(s, 'moth', 70, -12), b = W.spawnCreature(s, 'shellback', 90, -12);
   W.updateCreatures(s, .1); assert.ok(a.x > 70); assert.ok(b.x < 90);
 });
+test('a moth dives at an exposed lantern before applying beacon recoil', () => {
+  const s = fresh(); s.time = W.CYCLE * .62; s.weatherOverride = 'clear';
+  s.player.x = 180; s.player.y = s.buildings[0].y;
+  const c = W.spawnCreature(s, 'moth', 100, s.player.y), before = W.distance(c, s.player);
+  c.phase = -s.time * 2;
+  assert.equal(W.inLight(s, s.player), false);
+  assert.ok(W.distance(c, s.buildings[0]) < W.lightRadius(s.buildings[0], s) - W.TUNE.light.mothInset);
+  W.updateCreatures(s, .1);
+  assert.equal(c.lured, true); assert.ok(W.distance(c, s.player) < before);
+  assert.equal(c.x, 105.4); assert.equal(s.lanternFlicker, W.TUNE.lantern.flickerSeconds);
+});
+test('a keeper inside beacon light preserves the exact moth recoil step', () => {
+  const s = fresh(); s.time = W.CYCLE * .62; s.weatherOverride = 'clear';
+  s.player.x = 20; s.player.y = s.buildings[0].y;
+  const c = W.spawnCreature(s, 'moth', 100, s.player.y); c.phase = -s.time * 2;
+  assert.equal(W.inLight(s, s.player), true);
+  W.updateCreatures(s, .1);
+  assert.equal(c.x, 105.4); assert.equal(c.y, s.player.y);
+  assert.equal(c.lured, false); assert.equal(s.lanternFlicker, 0); assert.equal(s.particles.length, 0);
+});
+test('shellbacks choose an exposed nearer lantern, otherwise retaining the fire target', () => {
+  const s = fresh(); s.time = W.CYCLE * .62; s.weatherOverride = 'clear';
+  s.player.x = 230; s.player.y = s.buildings[0].y;
+  const nearPlayer = W.spawnCreature(s, 'shellback', 180, s.player.y);
+  const nearFire = W.spawnCreature(s, 'shellback', 80, s.player.y);
+  W.updateCreatures(s, .1);
+  assert.equal(nearPlayer.lured, true); assert.ok(nearPlayer.x > 180);
+  assert.equal(nearFire.lured, false); assert.ok(nearFire.x < 80);
+  s.player.x = 40; nearPlayer.x = 100;
+  W.updateCreatures(s, .1); assert.equal(nearPlayer.lured, false); assert.ok(nearPlayer.x < 100);
+  s.buildings = []; const x = nearPlayer.x;
+  W.updateCreatures(s, .1); assert.equal(nearPlayer.lured, false); assert.ok(nearPlayer.x < x);
+});
+test('lantern glow never grants building light or safe-camp healing', () => {
+  const s = fresh(); s.buildings = []; s.player.hp = 50;
+  s.lanternFlicker = W.TUNE.lantern.flickerSeconds;
+  assert.equal(W.inLight(s, s.player), false);
+  assert.equal(W.inLight(s, { x: s.player.x + W.TUNE.lantern.radius / 2, y: s.player.y }), false);
+  W.step(s, .1); assert.equal(s.player.hp, 50);
+  const lit = fresh(); assert.equal(W.inLight(lit, lit.player), true);
+  lit.buildings[0].fuel = 0; assert.equal(W.inLight(lit, lit.player), false);
+});
+test('lantern lure is night-only and strictly inside its configured range', () => {
+  const s = fresh(); s.weatherOverride = 'clear'; s.player.x = 300; s.player.y = s.buildings[0].y;
+  const c = W.spawnCreature(s, 'moth', 100, s.player.y);
+  W.updateCreatures(s, 0); assert.equal(c.lured, false);
+  s.time = W.CYCLE * .62;
+  W.updateCreatures(s, 0); assert.equal(c.lured, false);
+  s.player.x -= .001; W.updateCreatures(s, 0); assert.equal(c.lured, true);
+  s.time = W.CYCLE * 1.2; W.updateCreatures(s, 0); assert.equal(c.lured, false);
+});
+test('lantern locks burst only on switches and notify once through midnight per night', () => {
+  const s = fresh(); s.time = W.CYCLE * .62; s.weatherOverride = 'clear';
+  s.player.x = 180; s.player.y = s.buildings[0].y;
+  const shell = W.spawnCreature(s, 'shellback', 140, s.player.y);
+  W.updateCreatures(s, 0); assert.equal(shell.lured, true); assert.equal(s.lanternNoticeNight, null);
+  const moth = W.spawnCreature(s, 'moth', 100, s.player.y);
+  W.updateCreatures(s, 0); assert.match(s.message, /moths found your lamp/);
+  assert.equal(s.particles.length, W.TUNE.lantern.particles * 2);
+  W.notify(s, 'Do not spam.'); W.updateCreatures(s, .1);
+  assert.equal(s.message, 'Do not spam.'); assert.equal(s.particles.length, W.TUNE.lantern.particles * 2);
+  assert.ok(Math.abs(s.lanternFlicker - (W.TUNE.lantern.flickerSeconds - .1)) < 1e-8);
+  s.player.x = 0; W.updateCreatures(s, 0); assert.equal(moth.lured, false);
+  s.player.x = 180; s.time = W.CYCLE * 1.02; W.updateCreatures(s, 0);
+  assert.equal(moth.lured, true); assert.equal(s.message, 'Do not spam.');
+  s.player.x = 0; W.updateCreatures(s, 0);
+  s.player.x = 180; s.time = W.CYCLE * 1.62; W.updateCreatures(s, 0);
+  assert.match(s.message, /moths found your lamp/); assert.equal(s.lanternNoticeNight, 2);
+  s.player.x = 0; W.updateCreatures(s, W.TUNE.lantern.flickerSeconds); assert.equal(s.lanternFlicker, 0);
+});
 test('striking kills creatures and recovers flint', () => {
   const s = fresh(); s.player.tool = true; s.player.face = 0;
   W.spawnCreature(s, 'moth', s.player.x + 35, s.player.y);
@@ -106,6 +176,17 @@ test('gather chips and the wall-striking night shellback are deterministic stage
   assert.equal(night.creatures.length, 7); assert.equal(night.nightBannerTimer, 0);
   const sparks = night.particles.filter(e => e.color === '#ffc46b');
   assert.equal(sparks.length, 12); assert.ok(new Set(sparks.map(e => e.x)).size > 1);
+});
+test('the gather still shows wood gathering outside beacon light with three lantern dives', () => {
+  const s = W.stageShot('gather', 7), moths = s.creatures.filter(c => c.kind === 'moth');
+  assert.equal(W.daynight(s).night, true); assert.equal(s.weatherOverride, 'clear');
+  assert.ok(W.daynight(s).phase >= .60 && W.daynight(s).phase <= .65);
+  assert.equal(W.inLight(s, s.player), false); assert.ok(s.player.attack > 0);
+  assert.ok(s.resources.some(r => r.kind === 'wood' && r.flash > 0));
+  assert.equal(moths.length, 3); assert.ok(moths.every(c => c.lured && W.distance(c, s.player) < W.TUNE.lantern.lure));
+  assert.equal(s.lanternFlicker, W.TUNE.lantern.flickerSeconds);
+  assert.match(s.message, /moths found your lamp/); assert.ok(s.messageTimer > 0);
+  assert.ok(s.particles.some(e => e.color === '#eee4ca')); assert.ok(s.buildings[0].fuel > 0);
 });
 
 test('depleted berries stay empty for 90 seconds before regrowing', () => {

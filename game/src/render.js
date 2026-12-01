@@ -1,6 +1,6 @@
 (() => {
   const drawables = [], lightGradients = new Map(), sortByY = (a, b) => a.y - b.y;
-  let vignette, playerGlow;
+  let vignette, playerGlow, lanternGlow;
   function queueDrawable(ref, kind, index) {
     const entry = drawables[index] || (drawables[index] = {});
     entry.x = ref.x; entry.y = ref.y; entry.kind = kind; entry.ref = ref;
@@ -74,6 +74,18 @@
         playerGlow.addColorStop(0, '#f8cd6926'); playerGlow.addColorStop(1, '#f8cd6900');
       }
       c.fillStyle = playerGlow; c.fillRect(-55, -55, 110, 110); c.restore();
+    }
+    // Preserve the three approved v3 stills; live keepers always carry this light.
+    if (!['cover', 'night', 'won'].includes(s.shot)) {
+      const p = s.player, lantern = WW.TUNE.lantern, radius = lantern.radius;
+      const pulse = 1 + s.lanternFlicker / lantern.flickerSeconds * lantern.pulse * (1 + Math.sin(t * lantern.flickerHz));
+      c.save(); c.translate(p.x - 18, p.y - 15); c.scale(pulse, pulse); c.globalCompositeOperation = 'screen';
+      if (!lanternGlow) {
+        lanternGlow = c.createRadialGradient(0, 0, 0, 0, 0, radius);
+        lanternGlow.addColorStop(0, '#ffdf8bbb'); lanternGlow.addColorStop(.25, '#ffc66d77');
+        lanternGlow.addColorStop(.65, '#f4bb4b2a'); lanternGlow.addColorStop(1, '#f4bb4b00');
+      }
+      c.fillStyle = lanternGlow; c.fillRect(-radius, -radius, radius * 2, radius * 2); c.restore();
     }
     if (s.placement && s.aim) {
       const a = s.aim, valid = WW.placementCheck(s, a.x, a.y);

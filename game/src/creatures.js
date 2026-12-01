@@ -23,6 +23,8 @@
   };
   WW.updateCreatures = (s, dt) => {
     const d = WW.daynight(s), p = s.player, t = WW.TUNE.spawn;
+    const playerInBeaconLight = WW.inLight(s, p);
+    s.lanternFlicker = Math.max(0, s.lanternFlicker - dt);
     if (d.night) {
       s.spawnTimer -= dt;
       if (s.spawnTimer <= 0 && s.creatures.length < t.limit) {
@@ -35,9 +37,23 @@
       c.hit = Math.max(0, c.hit - dt); c.cooldown -= dt; c.stun -= dt;
       let target = p, flee = false;
       const fire = WW.nearest(s.buildings, c, 350, b => 'fuel' in b && b.hp > 0 && b.fuel > 0);
+      const playerDistance = WW.distance(c, p);
+      const lured = d.night && !playerInBeaconLight && playerDistance < WW.TUNE.lantern.lure &&
+        (c.kind === 'moth' || playerDistance < WW.distance(c, fire || p));
       if (c.kind === 'moth') {
-        if (!d.night || fire && WW.distance(c, fire) < WW.lightRadius(fire, s) - WW.TUNE.light.mothInset) { target = fire || p; flee = true; }
-      } else if (fire) target = fire;
+        if (lured) { target = p; flee = false; }
+        else if (!d.night || fire && WW.distance(c, fire) < WW.lightRadius(fire, s) - WW.TUNE.light.mothInset) { target = fire || p; flee = true; }
+      } else if (fire && !lured) target = fire;
+      if (lured && !c.lured) {
+        s.lanternFlicker = WW.TUNE.lantern.flickerSeconds;
+        WW.burst(s, p.x - 18, p.y - 1, '#eee4ca', WW.TUNE.lantern.particles);
+        const night = d.day - (d.phase <= WW.TUNE.day.dawn ? 1 : 0);
+        if (c.kind === 'moth' && s.lanternNoticeNight !== night) {
+          s.lanternNoticeNight = night;
+          WW.notify(s, 'The moths found your lamp — gather fast, or fall back to the fire.');
+        }
+      }
+      c.lured = lured;
       const angle = Math.atan2(target.y - c.y, target.x - c.x) + Math.sin(s.time * 2 + c.phase) * .12;
       const speed = (c.kind === 'moth' ? 51 + d.day * 3 : 32 + d.day * 2) * (flee ? -1 : 1);
       if (c.stun <= 0) {

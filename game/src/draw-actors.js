@@ -105,6 +105,11 @@
     if (o.kind === 'shellback' && o.attack > 0) c.rotate(o.face - Math.PI / 2);
     if (o.hit > 0) c.globalAlpha = .65;
     if (o.kind === 'moth') {
+      if (o.lured) {
+        c.rotate(Math.atan2(s.player.y - 15 - o.y, s.player.x - 18 - o.x) + Math.PI / 2);
+        l(c, [[-13, 22], [-13, 39]], '#e6dcc67a', 2);
+        l(c, [[13, 17], [13, 31]], '#e6dcc67a', 1.5);
+      }
       const flap = Math.sin(s.time * 8 + o.phase) * 4;
       p(c, [[-3, -13], [-20, -43 + flap], [-34, -28], [-26, -5], [-9, -8], [0, -3]], '#847b9b', '#2a3549', 2);
       p(c, [[3, -13], [19, -43 - flap], [34, -28], [26, -5], [9, -8], [0, -3]], '#9e91b0', '#2a3549', 2);

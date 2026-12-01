@@ -30,13 +30,20 @@
       WW.spawnCreature(s, 'moth', 258, 124);
       WW.notify(s, 'Dusk is here. Burn the wood — or build one more wall?');
     } else if (s.shot === 'gather') {
-      s.time = WW.CYCLE * .29; s.weatherOverride = 'clear';
-      s.player.x = -101; s.player.y = 97; s.camera = { x: -110, y: 62 };
-      s.resources.push(WW.makeResource('wood', -147, 91, 12), WW.makeResource('berry', -61, 135, 8));
+      s.time = WW.CYCLE * .62; s.weatherOverride = 'clear';
+      s.player.x = -218; s.player.y = 64; s.player.tool = true; s.camera = { x: -125, y: 40 };
+      s.resources = s.resources.filter(r => WW.distance(r, s.player) > 115);
+      s.resources.push(WW.makeResource('wood', -264, 58, 12), WW.makeResource('berry', -178, 152, 8));
       WW.gather(s); s.player.attack = .19;
-      burst(-147, 70, '#d2b879', 10);
+      burst(-264, 37, '#d2b879', 10);
       WW.spawnCreature(s, 'shellback', -330, -30);
-      WW.notify(s, 'Gathered driftwood. Tonight’s shelter starts with one branch.');
+      WW.spawnCreature(s, 'moth', -195, -37); WW.spawnCreature(s, 'moth', -139, 49);
+      WW.spawnCreature(s, 'moth', -170, 99);
+      WW.updateCreatures(s, 0);
+      s.lanternFlicker = WW.TUNE.lantern.flickerSeconds;
+      for (const e of s.particles.filter(e => e.color === '#eee4ca')) {
+        e.x += e.vx * .12; e.y += e.vy * .12; e.life -= .12;
+      }
     } else if (s.shot === 'night') {
       s.time = WW.CYCLE * .735; s.player.hp = 64; s.player.hunger = 53;
       s.player.tool = true; s.player.x = 41; s.player.y = 73; s.player.face = -.02; s.player.attack = .14;

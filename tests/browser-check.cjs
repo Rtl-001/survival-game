@@ -157,7 +157,17 @@ async function main() {
     };
     WW.render(c, s);
     check(canvas.toDataURL() === cached, 'Cached gradients shifted after moving lights or camera');
-    c.fillRect = fill; c.createRadialGradient = radial;
+    c.fillRect = fill;
+
+    const lantern = WW.createWorld(7); lantern.mode = 'play'; lantern.time = WW.CYCLE * .62; lantern.weatherOverride = 'clear';
+    WW.render(c, lantern); gradients = 0;
+    lantern.player.x += 31; lantern.camera.x -= 17;
+    WW.render(c, lantern); check(gradients === 0, 'Warm lantern glow allocated a gradient');
+    const steadyLantern = canvas.toDataURL();
+    lantern.lanternFlicker = WW.TUNE.lantern.flickerSeconds; WW.render(c, lantern);
+    check(canvas.toDataURL() !== steadyLantern, 'A lantern lock did not visibly pulse the glow');
+    check(lantern.lanternFlicker === WW.TUNE.lantern.flickerSeconds, 'Rendering changed the lantern timer');
+    c.createRadialGradient = radial;
 
     const names = ['drawTerrain', 'drawResource', 'drawBuilding', 'drawCreature', 'drawKeeper', 'drawHUD'];
     const originals = Object.fromEntries(names.map(name => [name, WW[name]])), order = [];
@@ -180,7 +190,7 @@ async function main() {
       }
     } finally { Object.assign(WW, originals); }
     return {terrainCachedBySeed:true,allGrassCached:true,warmGradientAllocations:gradients,
-      movingLightPixelsMatch:true,painterOrderAndCulling:true,missingAimSafe:true};
+      movingLightPixelsMatch:true,lanternGlowCached:true,lanternFlickerVisible:true,painterOrderAndCulling:true,missingAimSafe:true};
   })()`);
   report.presentation = await evaluate(`(() => {
     const check = (value, message) => { if (!value) throw new Error(message); };
