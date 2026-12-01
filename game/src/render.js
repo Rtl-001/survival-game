@@ -104,11 +104,12 @@
     }
     c.restore();
     if (d.weather === 'rain') {
+      const storm = d.storm, count = storm ? WW.TUNE.storm.rainStreakCount : 110;
       c.save(); c.strokeStyle = '#a7c9c84a'; c.lineWidth = 1;
-      for (let i = 0; i < 110; i++) {
-        const x = ((WW.hash(i, 71) * 900 - t * 90) % 900 + 900) % 900 - 40;
-        const y = (WW.hash(i, 94) * 570 + t * 260) % 570 - 50;
-        WW.line(c, [[x, y], [x - 7, y + 17]], '#a7c9c84a', 1);
+      for (let i = 0; i < count; i++) {
+        const x = ((WW.hash(i, 71) * 900 - t * (storm ? WW.TUNE.storm.rainSpeed : 90)) % 900 + 900) % 900 - 40;
+        const y = (WW.hash(i, 94) * 570 + t * (storm ? WW.TUNE.storm.rainFallSpeed : 260)) % 570 - 50;
+        WW.line(c, [[x, y], [x - (storm ? WW.TUNE.storm.rainSlant : 7), y + (storm ? WW.TUNE.storm.rainLength : 17)]], '#a7c9c84a', 1);
       }
       c.restore();
     }

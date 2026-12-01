@@ -39,26 +39,29 @@
       WW.spawnCreature(s, 'shellback', -330, -30);
       WW.spawnCreature(s, 'moth', -195, -37); WW.spawnCreature(s, 'moth', -139, 49);
       WW.spawnCreature(s, 'moth', -170, 99);
+      s.messageTimer = 0;
       WW.updateCreatures(s, 0);
-      s.lanternFlicker = WW.TUNE.lantern.flickerSeconds;
       for (const e of s.particles.filter(e => e.color === '#eee4ca')) {
         e.x += e.vx * .12; e.y += e.vy * .12; e.life -= .12;
       }
     } else if (s.shot === 'night') {
-      s.time = WW.CYCLE * .735; s.player.hp = 64; s.player.hunger = 53;
+      s.time = WW.CYCLE * (2 + .735); s.nights = 2; s.player.hp = 64; s.player.hunger = 53;
       s.player.tool = true; s.player.x = 41; s.player.y = 73; s.player.face = -.02; s.player.attack = .14;
-      s.camera = { x: 21, y: 21 }; s.buildings[0].hood = true;
+      s.camera = { x: 21, y: 21 }; s.buildings[0].hood = false;
       s.inventory.wood += 6; s.inventory.stone += 3;
       WW.chooseRecipe(s, 0); WW.build(s, -108, 58);
       s.buildings[0].fuel = WW.TUNE.fuel.capacity * .58;
       WW.spawnCreature(s, 'moth', 160, -32); WW.spawnCreature(s, 'moth', -158, 9);
+      WW.spawnCreature(s, 'moth', 214, -78);
       WW.spawnCreature(s, 'shellback', 170, 91); WW.spawnCreature(s, 'shellback', 254, 13);
       WW.spawnCreature(s, 'shellback', -35, 100); WW.spawnCreature(s, 'shellback', 80, 105);
       const striker = WW.spawnCreature(s, 'shellback', 99, 52);
       striker.face = Math.atan2(45 - striker.y, 128 - striker.x); striker.attack = .14; striker.cooldown = .85;
+      WW.spawnCreature(s, 'shellback', 150, 28); WW.spawnCreature(s, 'shellback', 130, 95);
+      WW.spawnCreature(s, 'shellback', 26, 82); WW.spawnCreature(s, 'shellback', -65, 72);
       WW.burst(s, 145, 85, '#efbe8b', 12); s.texts = [];
       burst(116, 48, '#ffc46b', 12);
-      WW.notify(s, 'The hood saves fuel. The bramble holds. Keep swinging.');
+      WW.notify(s, 'STORM SIEGE — HOLD THE LIGHT.');
     } else if (s.shot === 'craft') {
       s.time = WW.CYCLE * .45; s.weatherOverride = 'fog';
       s.player.x = -44; s.player.y = 62; s.player.face = .2;

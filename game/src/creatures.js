@@ -22,15 +22,17 @@
     s.creatures = s.creatures.filter(c => c.hp > 0);
   };
   WW.updateCreatures = (s, dt) => {
-    const d = WW.daynight(s), p = s.player, t = WW.TUNE.spawn;
+    const d = WW.daynight(s), p = s.player, t = WW.TUNE.spawn, storm = WW.TUNE.storm;
     const playerInBeaconLight = WW.inLight(s, p);
     s.lanternFlicker = Math.max(0, s.lanternFlicker - dt);
     if (d.night) {
       s.spawnTimer -= dt;
-      if (s.spawnTimer <= 0 && s.creatures.length < t.limit) {
+      if (s.spawnTimer <= 0 && s.creatures.length < (d.storm ? storm.creatureLimit : t.limit)) {
         const a = s.rng() * Math.PI * 2;
-        WW.spawnCreature(s, s.rng() < Math.max(t.mothMinimum, t.mothBase - d.day * t.mothPerDay) ? 'moth' : 'shellback', p.x + Math.cos(a) * t.radiusX, p.y + Math.sin(a) * t.radiusY);
-        s.spawnTimer = Math.max(t.minimum, t.base - d.day * t.perDay);
+        const normalMothThreshold = Math.max(t.mothMinimum, t.mothBase - d.day * t.mothPerDay);
+        const mothThreshold = d.storm ? Math.max(storm.mothMinimum, normalMothThreshold + storm.mothThresholdShift) : normalMothThreshold;
+        WW.spawnCreature(s, s.rng() < mothThreshold ? 'moth' : 'shellback', p.x + Math.cos(a) * t.radiusX, p.y + Math.sin(a) * t.radiusY);
+        s.spawnTimer = Math.max(t.minimum, t.base - d.day * t.perDay) * (d.storm ? storm.spawnIntervalScale : 1);
       }
     } else s.spawnTimer = Math.min(s.spawnTimer, t.dayGrace);
     for (const c of s.creatures) {
@@ -38,7 +40,8 @@
       let target = p, flee = false;
       const fire = WW.nearest(s.buildings, c, 350, b => 'fuel' in b && b.hp > 0 && b.fuel > 0);
       const playerDistance = WW.distance(c, p);
-      const lured = d.night && !playerInBeaconLight && playerDistance < WW.TUNE.lantern.lure &&
+      const lureRadius = WW.TUNE.lantern.lure + (c.lured ? WW.TUNE.lantern.release : 0);
+      const lured = d.night && !playerInBeaconLight && playerDistance < lureRadius &&
         (c.kind === 'moth' || playerDistance < WW.distance(c, fire || p));
       if (c.kind === 'moth') {
         if (lured) { target = p; flee = false; }
@@ -47,11 +50,11 @@
       if (lured && !c.lured) {
         s.lanternFlicker = WW.TUNE.lantern.flickerSeconds;
         WW.burst(s, p.x - 18, p.y - 1, '#eee4ca', WW.TUNE.lantern.particles);
+      }
+      if (lured && c.kind === 'moth' && s.lanternNoticeNight !== (d.day - (d.phase <= WW.TUNE.day.dawn ? 1 : 0)) && s.messageTimer <= 0) {
         const night = d.day - (d.phase <= WW.TUNE.day.dawn ? 1 : 0);
-        if (c.kind === 'moth' && s.lanternNoticeNight !== night) {
-          s.lanternNoticeNight = night;
-          WW.notify(s, 'The moths found your lamp — gather fast, or fall back to the fire.');
-        }
+        s.lanternNoticeNight = night;
+        WW.notify(s, 'The moths found your lamp — gather fast, or fall back to the fire.');
       }
       c.lured = lured;
       const angle = Math.atan2(target.y - c.y, target.x - c.x) + Math.sin(s.time * 2 + c.phase) * .12;

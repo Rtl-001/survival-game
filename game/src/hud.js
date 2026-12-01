@@ -38,7 +38,7 @@
     WW.line(c, [[585, 41], [585 + Math.cos(a) * 13, 41 + Math.sin(a) * 13]], '#e3bd70', 2);
     WW.ellipse(c, 585 + Math.cos(a) * 13, 41 + Math.sin(a) * 13, 3, 3, '#edcf86');
     t(c, 'DAY ' + d.day + ' · ' + d.label, 616, 35, 10, WW.GOLD);
-    t(c, d.weather === 'rain' ? 'RAIN / FIRE FADES' : d.weather === 'fog' ? 'MIST / LIGHT SHRINKS' : 'CLEAR / FORAGE', 616, 53, 8, '#a4bead');
+    t(c, d.storm ? 'STORM / LIGHT UNDER SIEGE' : d.weather === 'rain' ? 'RAIN / FIRE FADES' : d.weather === 'fog' ? 'MIST / LIGHT SHRINKS' : 'CLEAR / FORAGE', 616, 53, 8, '#a4bead');
     if (!cover) {
       t(c, '✦', 23, 94, 13, WW.GOLD);
       t(c, s.shot === 'gather' ? 'YOUR LAMP DRAWS MOTHS. GATHER FAST — OR FALL BACK.' : 'KEEP THE BEACON LIT. SURVIVE THREE NIGHTS.', 43, 92, 9, '#e5dcad');

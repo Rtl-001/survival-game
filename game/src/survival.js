@@ -31,7 +31,7 @@
     s.gatherCooldown = Math.max(0, s.gatherCooldown - dt); s.messageTimer -= dt; s.nightBannerTimer = Math.max(0, s.nightBannerTimer - dt); s.shake = Math.max(0, s.shake - dt);
     const d = WW.daynight(s);
     if (before.label !== 'NIGHT' && d.label === 'NIGHT') {
-      WW.notify(s, 'NIGHT ' + d.day + ' — THE ISLAND HUNGERS', WW.TUNE.ui.nightBannerSeconds, true);
+      WW.notify(s, d.storm ? 'NIGHT 3 — THE STORM BESIEGES THE LIGHT' : 'NIGHT ' + d.day + ' — THE ISLAND HUNGERS', WW.TUNE.ui.nightBannerSeconds, true);
     }
     if (d.phase > WW.TUNE.day.dawn && d.day - 1 > s.nights) {
       s.nights = d.day - 1; WW.notify(s, 'DAWN • Night ' + s.nights + ' survived. The island breathes again.'); WW.sound('dawn', s.muted);
@@ -39,7 +39,7 @@
       if (s.nights >= 3) { s.mode = 'won'; return; }
     }
     const len = Math.hypot(input.x || 0, input.y || 0) || 1;
-    const speed = d.weather === 'rain' && !WW.inLight(s, p) ? 105 : 123;
+    const speed = d.storm && !WW.inLight(s, p) ? WW.TUNE.storm.outsideLightSpeed : d.weather === 'rain' && !WW.inLight(s, p) ? 105 : 123;
     const nx = p.x + (input.x || 0) / len * speed * dt, ny = p.y + (input.y || 0) / len * speed * dt;
     if (WW.onLand(nx, ny, 25) && !s.buildings.some(b => b.kind === 'wall' && b.hp > 0 && WW.distance(b, { x: nx, y: ny }) < WW.TUNE.build.wallCollision)) { p.x = nx; p.y = ny; }
     if (input.aim) { s.aim = input.aim; p.face = Math.atan2(input.aim.y - p.y, input.aim.x - p.x); }
@@ -56,7 +56,9 @@
       b.pulse = Math.max(0, b.pulse - dt * 1.2);
       if ('fuel' in b && b.hp > 0) {
         const t = WW.TUNE.fuel, burn = d.night ? t.nightBurn : t.dayBurn;
-        b.fuel = Math.max(0, b.fuel - dt * burn * (d.weather === 'rain' && !b.hood ? t.rainBurn : 1));
+        const rainBurn = d.weather === 'rain' && !b.hood ? t.rainBurn : 1;
+        const stormBurn = d.storm && !b.hood ? WW.TUNE.storm.exposedBurnMultiplier : 1;
+        b.fuel = Math.max(0, b.fuel - dt * burn * rainBurn * stormBurn);
       }
     }
     for (const r of s.resources) {
