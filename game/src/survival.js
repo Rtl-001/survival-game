@@ -17,7 +17,7 @@
     s.gatherCooldown = s.player.tool ? .3 : .5;
     const amount = r.kind === 'berry' ? 2 : s.player.tool ? 3 : 2;
     s.inventory[r.kind] += amount; s.gathered += amount; r.left--; r.flash = .25;
-    if (!r.left) r.regrow = r.kind === 'berry' ? 70 : 130;
+    if (!r.left) r.regrow = r.kind === 'berry' ? 90 : 130;
     s.player.face = Math.atan2(r.y - s.player.y, r.x - s.player.x); s.player.attack = .2;
     WW.burst(s, r.x, r.y, r.kind === 'wood' ? '#cbb77b' : r.kind === 'berry' ? '#df8fa8' : '#b5cebf', 12);
     WW.floatText(s, r.x, r.y, '+' + amount + ' ' + (r.kind === 'berry' ? 'BERRIES' : r.kind === 'stone' ? 'FLINT' : 'WOOD'));
@@ -52,9 +52,12 @@
       if (!p.hp) { s.mode = 'dead'; WW.notify(s, 'Even a bright wick needs a fed keeper.'); }
     }
     else if (p.hunger > food.healAbove && WW.inLight(s, p)) p.hp = Math.min(100, p.hp + dt * food.healRate);
-    for (const b of s.buildings) if ('fuel' in b && b.hp > 0) {
-      const t = WW.TUNE.fuel, burn = d.night ? t.nightBurn : t.dayBurn;
-      b.fuel = Math.max(0, b.fuel - dt * burn * (d.weather === 'rain' && !b.hood ? t.rainBurn : 1));
+    for (const b of s.buildings) {
+      b.pulse = Math.max(0, b.pulse - dt * 1.2);
+      if ('fuel' in b && b.hp > 0) {
+        const t = WW.TUNE.fuel, burn = d.night ? t.nightBurn : t.dayBurn;
+        b.fuel = Math.max(0, b.fuel - dt * burn * (d.weather === 'rain' && !b.hood ? t.rainBurn : 1));
+      }
     }
     for (const r of s.resources) {
       r.flash = Math.max(0, r.flash - dt);

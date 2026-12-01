@@ -93,7 +93,7 @@ async function main() {
   if (managed) await send('Fetch.enable', { patterns: [{ urlPattern: 'http://127.0.0.1:8098/*' }] });
   await send('Emulation.setDeviceMetricsOverride', { width: 768, height: 480, deviceScaleFactor: 1, mobile: false });
   const scenes = JSON.parse(readFileSync(join(root, 'shots.json'), 'utf8'));
-  const dossierNames = ['1-cover.jpg', '3-night.jpg', '5-won.jpg', '6-rain.jpg'];
+  const dossierNames = ['1-cover.jpg', '2-gather.jpg', '3-night.jpg', '5-won.jpg'];
   for (const scene of scenes) {
     const url = 'http://127.0.0.1:8098/' + scene.query;
     await navigate(url);
@@ -112,12 +112,122 @@ async function main() {
     report[scene.name] = { ...await evaluate('({mode:Wickwild.state.mode,structures:Wickwild.state.buildings.length,creatures:Wickwild.state.creatures.length,time:Wickwild.state.time})'), bytes: bytes.length, width: 768, height: 480, byteStable: true };
   }
   // The protected kit accepts four images. Keep all six review captures, and
-  // export cover/night/win/rain so both new R2 scenes reach the dossier.
+  // export cover/gather/night/win for the dossier's four distinct moments.
   for (const name of dossierNames) writeFileSync(join(root, 'screenshots', name), readFileSync(join(qa, name)));
   for (const name of readdirSync(join(root, 'screenshots'))) {
     if (/^[1-6]-(cover|gather|night|craft|won|rain)\.jpg$/.test(name) && !dossierNames.includes(name)) unlinkSync(join(root, 'screenshots', name));
   }
   report.dossierSelection = dossierNames;
+  report.rendering = await evaluate(`(() => {
+    const check = (value, message) => { if (!value) throw new Error(message); };
+    const canvas = document.createElement('canvas'); canvas.width = 768; canvas.height = 480;
+    const c = canvas.getContext('2d'), terrainState = WW.createWorld(9842), onLand = WW.onLand;
+    let landChecks = 0;
+    try {
+      WW.onLand = (...args) => { landChecks++; return onLand(...args); };
+      WW.drawTerrain(c, terrainState); check(landChecks === 900, 'Terrain did not cache all grass');
+      terrainState.camera.x += 600; WW.drawTerrain(c, terrainState);
+      check(landChecks === 900, 'Terrain rebuilt when only the camera moved');
+      terrainState.seed++; WW.drawTerrain(c, terrainState);
+      check(landChecks === 1800, 'Terrain did not rebuild for a new seed');
+      terrainState.seed--; WW.drawTerrain(c, terrainState);
+      check(landChecks === 1800, 'Terrain lost its previous seed cache');
+    } finally { WW.onLand = onLand; }
+
+    const s = WW.stageShot('night', 7); s.weatherOverride = 'clear';
+    for (const b of s.buildings) if ('fuel' in b) b.fuel = WW.TUNE.fuel.capacity;
+    const radial = c.createRadialGradient.bind(c);
+    let gradients = 0;
+    c.createRadialGradient = (...args) => { gradients++; return radial(...args); };
+    WW.render(c, s); gradients = 0;
+    s.camera.x += 17.25; s.camera.y -= 9.5; s.player.x += 31;
+    for (const b of s.buildings) { b.x += 25; b.y += 12; }
+    WW.render(c, s);
+    check(gradients === 0, 'Warm render allocated a light or vignette gradient');
+    const cached = canvas.toDataURL(), fill = c.fillRect.bind(c);
+    c.fillRect = (x, y, w, h) => {
+      if (c.globalCompositeOperation === 'screen' && c.fillStyle instanceof CanvasGradient) {
+        const r = w / 2, g = radial(0, 0, r === 55 ? 0 : 3, 0, 0, r);
+        const stops = r === 55 ? [[0, '#f8cd6926'], [1, '#f8cd6900']] :
+          [[0, '#ffb84f78'], [.25, '#f4ab4855'], [.7, '#d7a74c22'], [1, '#d7a74c00']];
+        for (const [offset, color] of stops) g.addColorStop(offset, color);
+        c.fillStyle = g;
+      }
+      fill(x, y, w, h);
+    };
+    WW.render(c, s);
+    check(canvas.toDataURL() === cached, 'Cached gradients shifted after moving lights or camera');
+    c.fillRect = fill; c.createRadialGradient = radial;
+
+    const names = ['drawTerrain', 'drawResource', 'drawBuilding', 'drawCreature', 'drawKeeper', 'drawHUD'];
+    const originals = Object.fromEntries(names.map(name => [name, WW[name]])), order = [];
+    try {
+      for (const name of names) WW[name] = (c, o) => {
+        if (name !== 'drawTerrain' && name !== 'drawHUD') order.push(name + ':' + (name === 'drawKeeper' ? 'keeper' : o.id));
+      };
+      s.camera = { x: 0, y: 0 }; s.player.x = 0; s.player.y = 0; s.time = WW.CYCLE * .25;
+      s.resources = [{x:0,y:0,left:0,id:'tie'}, {x:0,y:-1,left:0,id:'first'},
+        {x:560,y:0,left:0,id:'right'}, {x:-560,y:0,left:0,id:'left'}, {x:0,y:430,left:0,id:'below'}];
+      s.buildings = [{kind:'wall',x:0,y:0,hp:100,id:'wall'}]; s.creatures = [{x:0,y:0,id:'moth'}];
+      const expected = 'drawResource:first,drawResource:tie,drawBuilding:wall,drawCreature:moth,drawKeeper:keeper';
+      for (let i = 0; i < 2; i++) {
+        order.length = 0; WW.render(c, s); check(order.join(',') === expected, 'Painter order or culling changed');
+      }
+      s.resources = []; s.buildings = []; s.creatures = []; s.placement = WW.RECIPES[1];
+      for (const aim of [null, undefined]) {
+        s.aim = aim; order.length = 0; WW.render(c, s);
+        check(order.join(',') === 'drawKeeper:keeper', 'Drawable pool retained a removed entity');
+      }
+    } finally { Object.assign(WW, originals); }
+    return {terrainCachedBySeed:true,allGrassCached:true,warmGradientAllocations:gradients,
+      movingLightPixelsMatch:true,painterOrderAndCulling:true,missingAimSafe:true};
+  })()`);
+  report.presentation = await evaluate(`(() => {
+    const check = (value, message) => { if (!value) throw new Error(message); };
+    const canvas = document.createElement('canvas'); canvas.width = 768; canvas.height = 480;
+    const c = canvas.getContext('2d'), originals = {}, labels = [], panels = [], flames = [], rings = [];
+    let world, hud;
+    const wrap = (name, record) => {
+      originals[name] = WW[name]; WW[name] = (...args) => { record(...args); return originals[name](...args); };
+    };
+    try {
+      wrap('drawTerrain', c => { world = c.getTransform(); });
+      wrap('drawHUD', c => { hud = c.getTransform(); });
+      wrap('text', (c, text) => labels.push(text));
+      wrap('panel', (c, x, y, w, h, fill) => panels.push({x,y,w,h,fill}));
+      wrap('flame', (c, x, y, size, time, tint = 0) => flames.push({x,y,size,tint}));
+      wrap('ellipse', (c, x, y, rx, ry, fill, stroke, width) => {
+        if (stroke === WW.GOLD && width === 2) rings.push({x,y,rx,alpha:c.globalAlpha});
+      });
+      const cover = WW.stageShot('cover', 7); WW.render(c, cover);
+      check(Math.abs(world.a - 1.4) < 1e-6 && Math.abs(world.d - 1.4) < 1e-6 && Math.abs(world.e - 286) < 1e-5 && Math.abs(world.f - 208) < 1e-5, 'Cover focal zoom is wrong');
+      check(hud.a === 1 && hud.d === 1 && hud.e === 0 && hud.f === 0, 'HUD inherited the world zoom');
+      check(panels.length === 3 && labels.includes('BEACON') && labels.includes(cover.message), 'Cover needs status, notification and beacon only');
+      check(!labels.some(text => /FIELDCRAFT|SATCHEL|RAW|ROAST|WASD|KEEP THE BEACON/.test(text)), 'Cover retained full HUD content');
+      const expected = 1 + .07 * Math.sin(cover.time * 2.4) * (.4 + .6 * .8);
+      check(Math.abs(WW.firePulse(cover.buildings[0], cover) - expected) < 1e-12, 'Fuel-weighted breathing changed');
+      check(flames.some(f => f.x === 4 && f.y === -14 && Math.abs(f.size - expected) < 1e-12), 'Beacon flame did not breathe');
+
+      labels.length = 0; panels.length = 0; flames.length = 0;
+      const night = WW.stageShot('night', 7); night.weatherOverride = 'clear';
+      for (const b of night.buildings) if ('fuel' in b) b.fuel = WW.TUNE.fuel.low - 1;
+      night.buildings[0].pulse = .5; WW.render(c, night);
+      check(labels.includes('FIELDCRAFT') && labels.includes('SATCHEL'), 'Other scenes lost the full HUD');
+      for (const b of night.buildings.filter(b => 'fuel' in b)) {
+        const tint = .25 + .2 * Math.sin(night.time * 11 + b.x);
+        const size = (b.kind === 'beacon' ? 1 : .8) * WW.firePulse(b, night);
+        check(flames.some(f => Math.abs(f.tint - tint) < 1e-12 && Math.abs(f.size - size) < 1e-12), 'A fuelled building lost breathing or its red alarm');
+      }
+      check(rings.some(r => r.rx === 71.5 && Math.abs(r.alpha - .275) < 1e-7), 'Refuel ring radius or opacity changed');
+
+      panels.length = 0; c.clearRect(0, 0, 768, 480);
+      WW.drawOverlay(c, WW.stageShot('won', 7));
+      const panel = panels[0];
+      check(panel.w === 430 && panel.y + panel.h / 2 === 248 && panel.y + panel.h < 334 && panel.fill === '#203d3cd9', 'Victory panel geometry or opacity changed');
+      check(c.getImageData(0, 0, 1, 1).data[3] === 0, 'Victory overlay obscured the surrounding dawn');
+      return {worldOnlyZoom:true,minimalCoverHUD:true,fullNightHUD:true,breathingAndLowFuelAlarm:true,refuelRing:true,transparentVictory:true};
+    } finally { Object.assign(WW, originals); }
+  })()`);
   await navigate('http://127.0.0.1:8098/');
   assert.equal(await evaluate('Wickwild.state.mode'), 'title');
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter' });

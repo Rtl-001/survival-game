@@ -74,6 +74,48 @@ test('six named screenshots are seeded repeatable states with real settlement an
   }
 });
 
+test('cover close-up keeps the beacon, keeper and threats in frame; other scenes retain normal zoom', () => {
+  const s = W.stageShot('cover', 7);
+  assert.equal(W.daynight(s).label, 'DUSK');
+  assert.equal(s.buildings[0].fuel, W.TUNE.fuel.capacity * .8);
+  assert.equal(s.zoom, 1.4); assert.deepEqual({ ...s.zoomFocus }, { x: 70, y: 35 });
+  assert.equal(s.buildings[0].y, -2);
+  for (const [o, width, height, scale] of [
+    [s.player, 52, 56, s.actorScale.keeper], [s.buildings[0], 50, 90, 1],
+    ...s.creatures.map(o => [o, 36, 49, s.actorScale.creature]),
+  ]) {
+    const x = 324 - s.camera.x + s.zoomFocus.x + (o.x - s.zoomFocus.x) * s.zoom;
+    const y = 242 - s.camera.y + s.zoomFocus.y + (o.y - s.zoomFocus.y) * s.zoom;
+    assert.ok(x - width * scale * s.zoom > 0 && x + width * scale * s.zoom < 768, 'Actor leaves the frame horizontally');
+    assert.ok(y - height * scale * s.zoom > 73 && y + 12 * scale * s.zoom < 480, 'Actor leaves the visible world vertically');
+  }
+  for (const name of ['gather', 'night', 'craft', 'won', 'rain']) {
+    const other = W.stageShot(name, 7); assert.equal(other.actorScale, undefined); assert.equal(other.zoom, undefined);
+  }
+  assert.equal(fresh().actorScale, undefined); assert.equal(fresh().zoom, undefined);
+});
+
+test('gather chips and the wall-striking night shellback are deterministic staged action', () => {
+  const gather = W.stageShot('gather', 7), night = W.stageShot('night', 7);
+  const chips = gather.particles.filter(e => e.color === '#d2b879');
+  assert.equal(chips.length, 10); assert.ok(new Set(chips.map(e => e.x)).size > 1);
+  assert.ok(gather.creatures.some(c => c.kind === 'shellback' && c.x === -330 && c.y === -30));
+  const striker = night.creatures.find(c => c.x === 99 && c.y === 52);
+  assert.equal(striker.kind, 'shellback'); assert.equal(striker.attack, .14);
+  assert.equal(striker.face, Math.atan2(-7, 29)); assert.equal(striker.cooldown, .85);
+  assert.equal(night.creatures.length, 7); assert.equal(night.nightBannerTimer, 0);
+  const sparks = night.particles.filter(e => e.color === '#ffc46b');
+  assert.equal(sparks.length, 12); assert.ok(new Set(sparks.map(e => e.x)).size > 1);
+});
+
+test('depleted berries stay empty for 90 seconds before regrowing', () => {
+  const s = fresh(), r = W.makeResource('berry', s.player.x, s.player.y);
+  s.resources = [r]; r.left = 1; s.spawnTimer = Infinity;
+  W.gather(s); assert.equal(r.left, 0);
+  W.step(s, 89.9); assert.equal(r.left, 0);
+  W.step(s, .11); assert.equal(r.left, 2);
+});
+
 test('an unfed keeper starves even inside a safe, lit camp', () => {
   const s = fresh(); s.player.hunger = 0;
   for (let i = 0; i < 50 * 60 && s.mode === 'play'; i++) W.step(s, 1 / 60);
@@ -145,6 +187,23 @@ test('fuel adds exactly 22, caps at 52, and cannot cover an entire clear hooded 
   fire.hood = true; s.weatherOverride = 'clear'; s.time = W.CYCLE * .6;
   W.step(s, 1); assert.ok(Math.abs(fire.fuel - 51.15) < 1e-8);
   assert.ok(W.TUNE.fuel.capacity / W.TUNE.fuel.nightBurn < (1 + W.TUNE.day.dawn - W.TUNE.day.night) * W.CYCLE);
+});
+
+test('all buildings start without a pulse; only successful refuels trigger and reset its decay', () => {
+  const s = fresh(), beacon = s.buildings[0];
+  assert.equal(beacon.pulse, 0);
+  s.player.x = 400; s.player.y = 0; s.inventory.wood = 20; s.inventory.stone = 8;
+  W.chooseRecipe(s, 0); assert.equal(W.build(s, 460, 0), true);
+  W.chooseRecipe(s, 1); assert.equal(W.build(s, 400, 80), true);
+  assert.ok(s.buildings.every(b => b.pulse === 0));
+  const hearth = s.buildings.find(b => b.kind === 'fire');
+  W.fuel(s); assert.equal(hearth.pulse, 1); assert.equal(beacon.pulse, 0);
+  W.step(s, .25); assert.ok(Math.abs(hearth.pulse - .7) < 1e-8);
+  hearth.fuel = 10; W.fuel(s); assert.equal(hearth.pulse, 1);
+  W.step(s, 1); assert.equal(hearth.pulse, 0);
+  hearth.fuel = W.TUNE.fuel.capacity; W.fuel(s); assert.equal(hearth.pulse, 0);
+  hearth.fuel = 10; s.inventory.wood = 0; W.fuel(s); assert.equal(hearth.pulse, 0);
+  s.player.x = 0; s.player.y = 45; s.inventory.wood = 2; W.fuel(s); assert.equal(beacon.pulse, 1);
 });
 
 test('fog shrinks even a hooded beacon to 85%; rain shrinks exposed light to 80%', () => {

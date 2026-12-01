@@ -38,7 +38,7 @@ try {
     assert.ok(statSync(capture).size <= 262144, 'Oversized screenshot: ' + scene.name);
   }
   if (!readdirSync(join(root, 'screenshots')).some(file => !file.startsWith('.'))) {
-    for (const scene of scenes.filter(s => ['1-cover.jpg', '3-night.jpg', '5-won.jpg', '6-rain.jpg'].includes(s.name))) {
+    for (const scene of scenes.filter(s => ['1-cover.jpg', '2-gather.jpg', '3-night.jpg', '5-won.jpg'].includes(s.name))) {
       const capture = join(qa, scene.name), destination = join(root, 'screenshots', scene.name);
       assert.ok(existsSync(capture), 'Run node tests/browser-check.cjs before exporting without manager screenshots');
       copyFileSync(capture, destination); added.push(destination);

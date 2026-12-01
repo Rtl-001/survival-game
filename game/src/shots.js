@@ -15,15 +15,27 @@
     // Stage structures through the same recipes used by live play.
     WW.chooseRecipe(s, 1); WW.build(s, 128, 45);
     s.particles = []; s.texts = [];
+    const burst = (x, y, color, count) => {
+      const first = s.particles.length;
+      WW.burst(s, x, y, color, count);
+      for (let i = first; i < s.particles.length; i++) {
+        const e = s.particles[i]; e.x += e.vx * .12; e.y += e.vy * .12; e.life -= .12;
+      }
+    };
     if (s.shot === 'cover') {
-      WW.spawnCreature(s, 'moth', 183, 61); WW.spawnCreature(s, 'shellback', 218, -17);
-      WW.spawnCreature(s, 'moth', 267, 116);
+      s.time = WW.CYCLE * .548; s.buildings[0].fuel = WW.TUNE.fuel.capacity * .8;
+      s.zoom = 1.4; s.zoomFocus = { x: 70, y: 35 }; s.buildings[0].y = -2;
+      s.actorScale = { keeper: 1.35, creature: 1.3 };
+      WW.spawnCreature(s, 'moth', 168, 88); WW.spawnCreature(s, 'shellback', 200, 2);
+      WW.spawnCreature(s, 'moth', 258, 124);
       WW.notify(s, 'Dusk is here. Burn the wood — or build one more wall?');
     } else if (s.shot === 'gather') {
       s.time = WW.CYCLE * .29; s.weatherOverride = 'clear';
       s.player.x = -101; s.player.y = 97; s.camera = { x: -110, y: 62 };
       s.resources.push(WW.makeResource('wood', -147, 91, 12), WW.makeResource('berry', -61, 135, 8));
       WW.gather(s); s.player.attack = .19;
+      burst(-147, 70, '#d2b879', 10);
+      WW.spawnCreature(s, 'shellback', -330, -30);
       WW.notify(s, 'Gathered driftwood. Tonight’s shelter starts with one branch.');
     } else if (s.shot === 'night') {
       s.time = WW.CYCLE * .735; s.player.hp = 64; s.player.hunger = 53;
@@ -35,9 +47,11 @@
       WW.spawnCreature(s, 'moth', 160, -32); WW.spawnCreature(s, 'moth', -158, 9);
       WW.spawnCreature(s, 'shellback', 170, 91); WW.spawnCreature(s, 'shellback', 254, 13);
       WW.spawnCreature(s, 'shellback', -35, 100); WW.spawnCreature(s, 'shellback', 80, 105);
+      const striker = WW.spawnCreature(s, 'shellback', 99, 52);
+      striker.face = Math.atan2(45 - striker.y, 128 - striker.x); striker.attack = .14; striker.cooldown = .85;
       WW.burst(s, 145, 85, '#efbe8b', 12); s.texts = [];
+      burst(116, 48, '#ffc46b', 12);
       WW.notify(s, 'The hood saves fuel. The bramble holds. Keep swinging.');
-      s.nightBanner = 'NIGHT 1 — THE ISLAND HUNGERS'; s.nightBannerTimer = WW.TUNE.ui.nightBannerSeconds;
     } else if (s.shot === 'craft') {
       s.time = WW.CYCLE * .45; s.weatherOverride = 'fog';
       s.player.x = -44; s.player.y = 62; s.player.face = .2;

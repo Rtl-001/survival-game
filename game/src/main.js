@@ -1,3 +1,8 @@
+// Wickwild loop: GATHER driftwood, flint and berries by day ->
+// CRAFT hearth, bramble walls, a flint hatchet and a rain hood ->
+// FEED the beacon: every log either burns for light or builds a wall ->
+// SURVIVE three nights of moths and shellbacks that hunt the light ->
+// dawn after the third night wins the game.
 (() => {
   const canvas = document.getElementById('game'), context = canvas.getContext('2d');
   const params = new URLSearchParams(location.search);

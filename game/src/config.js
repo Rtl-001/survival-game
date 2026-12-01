@@ -22,7 +22,7 @@ WW.TUNE = {
   },
   food: {
     raw: { hunger: 13, health: 1 }, roast: { hunger: 31, health: 9 }, cookingFire: 8,
-    maximum: 100, startHunger: 85, fullAbove: 96, hungerDrain: .35, movementDrain: .04,
+    maximum: 100, startHunger: 85, fullAbove: 96, hungerDrain: .5, movementDrain: .04,
     starvation: 2.4, healAbove: 65, healRate: .23, dawnHeal: 13,
   },
   build: { reach: 150, wallPlayerClearance: 34, wallSpacing: 60, fireSpacing: 48, resourceSpacing: 28, wallCollision: 27 },

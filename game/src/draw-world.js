@@ -12,11 +12,11 @@
   WW.line = (c, points, color, width = 1) => {
     c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.strokeStyle = color; c.lineWidth = width; c.stroke();
   };
-  WW.drawTerrain = (c, s) => {
+  const terrainCache = new Map();
+  function drawStaticTerrain(c, seed) {
     const e = WW.ellipse, line = WW.line;
-    c.fillStyle = '#254a50'; c.fillRect(s.camera.x - 500, s.camera.y - 350, 1100, 800);
     for (let i = 0; i < 90; i++) {
-      const x = (WW.hash(i, s.seed) - .5) * 2100, y = (WW.hash(i, 29) - .5) * 1500;
+      const x = (WW.hash(i, seed) - .5) * 2100, y = (WW.hash(i, 29) - .5) * 1500;
       line(c, [[x, y], [x + 12, y - 2], [x + 24, y]], '#42716c', 1);
     }
     e(c, 0, 9, 902, 608, '#699283', '#183c40', 4);
@@ -36,9 +36,8 @@
       line(c, [[x, y], [x + 9, y - 1]], '#7aab95', 1);
     }
     for (let i = 0; i < 900; i++) {
-      const x = (WW.hash(i, s.seed + 9) - .5) * 1690, y = (WW.hash(i, 811) - .5) * 1100;
+      const x = (WW.hash(i, seed + 9) - .5) * 1690, y = (WW.hash(i, 811) - .5) * 1100;
       if (!WW.onLand(x, y, 45) || x < -190 && x > -520 && y > 94 && y < 310) continue;
-      if (Math.abs(x - s.camera.x) > 470 || Math.abs(y - s.camera.y) > 320) continue;
       const n = WW.hash(i, 5);
       if (n > .88) { e(c, x, y, 15 + n * 9, 6, '#618971'); continue; }
       line(c, [[x - 3, y], [x - 5, y - 6], [x, y], [x + 3, y - 8]], n > .5 ? '#84a17b' : '#396a5b', 1.1);
@@ -57,6 +56,16 @@
       e(c, x, y, 4, 2, '#2a5e54'); e(c, x - 1, y - 3, 3, 3, '#83c2b5', '#254b4b');
       line(c, [[x + 2, y - 2], [x + 6, y - 6]], '#b1d5b7');
     }
+  }
+  WW.drawTerrain = (c, s) => {
+    c.fillStyle = '#254a50'; c.fillRect(s.camera.x - 500, s.camera.y - 350, 1100, 800);
+    let terrain = terrainCache.get(s.seed);
+    if (!terrain) {
+      terrain = document.createElement('canvas'); terrain.width = 2200; terrain.height = 1600;
+      const context = terrain.getContext('2d'); context.translate(1100, 800);
+      drawStaticTerrain(context, s.seed); terrainCache.set(s.seed, terrain);
+    }
+    c.drawImage(terrain, -1100, -800);
   };
   WW.drawResource = (c, r, time) => {
     const e = WW.ellipse, p = WW.poly, l = WW.line;

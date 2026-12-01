@@ -1,10 +1,14 @@
 (() => {
-  WW.flame = (c, x, y, size, t) => {
+  WW.firePulse = (b, s) => 1 + .07 * Math.sin(s.time * 2.4 + b.x * .13) * (.4 + .6 * b.fuel / WW.TUNE.fuel.capacity);
+  WW.flame = (c, x, y, size, t, tint = 0) => {
     const sway = Math.sin(t * 7) * 2;
+    const outline = [[-10, 0], [-14, -13], [-5, -24], [-3 + sway, -41], [6, -28], [5, -18], [11, -25], [14, -10], [8, 1]];
     c.save(); c.translate(x, y); c.scale(size, size);
-    WW.poly(c, [[-10, 0], [-14, -13], [-5, -24], [-3 + sway, -41], [6, -28], [5, -18], [11, -25], [14, -10], [8, 1]], '#f3a04d', '#8f6a44', 1);
+    WW.poly(c, outline, '#f3a04d', '#8f6a44', 1);
     WW.poly(c, [[-6, -2], [-7, -12], [1 + sway, -28], [3, -13], [8, -8], [5, 1]], '#ffe8a0', null);
-    WW.ellipse(c, 0, -3, 4, 4, '#fff1bd'); c.restore();
+    WW.ellipse(c, 0, -3, 4, 4, '#fff1bd');
+    if (tint > 0) { c.globalAlpha *= tint; WW.poly(c, outline, '#ef493d'); }
+    c.restore();
   };
   WW.drawBuilding = (c, b, s, ghost = false) => {
     const e = WW.ellipse, p = WW.poly, l = WW.line;
@@ -32,13 +36,13 @@
         }
         e(c, 4, -27, 22, 25, '#263e38', '#d6c69b', 3);
         e(c, 5, -21, 16, 17, '#754e37');
-        if (b.fuel > 0) WW.flame(c, 4, -12, 1, s.time);
+        if (b.fuel > 0) WW.flame(c, 4, -12, WW.firePulse(b, s), s.time);
         l(c, [[-22, -4], [29, -3]], '#655f44', 3);
         p(c, [[-8, -74], [-1, -88], [3, -79], [12, -85], [10, -72]], '#91aa7b');
       } else {
         for (let i = 0; i < 7; i++) { const a = i * .898; e(c, Math.cos(a) * 22, Math.sin(a) * 8 - 4, 6, 4, '#aeb294', '#35534a'); }
         l(c, [[-14, -3], [12, -12]], '#ab8050', 5); l(c, [[-13, -12], [13, -4]], '#b28a58', 5);
-        if (b.fuel > 0) WW.flame(c, 0, -7, .8, s.time);
+        if (b.fuel > 0) WW.flame(c, 0, -7, .8 * WW.firePulse(b, s), s.time);
       }
       if (b.hood) {
         l(c, [[-41, 2], [-41, -86]], '#7b7955', 4); l(c, [[42, 2], [42, -86]], '#7b7955', 4);
@@ -63,7 +67,8 @@
   };
   WW.drawKeeper = (c, s) => {
     const p = s.player, e = WW.ellipse, poly = WW.poly, l = WW.line;
-    c.save(); c.translate(p.x, p.y);
+    const scale = s.actorScale?.keeper ?? 1;
+    c.save(); c.translate(p.x, p.y); c.scale(scale, scale);
     e(c, 1, 2, 15, 6, '#153b3c70');
     const moving = Math.hypot(p.x - s.camera.x, p.y - s.camera.y) > 9;
     const bob = moving ? Math.sin(s.time * 13) * 1.5 : Math.sin(s.time * 2) * .5;
@@ -95,7 +100,9 @@
   };
   WW.drawCreature = (c, o, s) => {
     const e = WW.ellipse, p = WW.poly, l = WW.line;
-    c.save(); c.translate(o.x, o.y); e(c, 0, 3, 22, 7, '#112f3c55');
+    const scale = s.actorScale?.creature ?? 1;
+    c.save(); c.translate(o.x, o.y); c.scale(scale, scale); e(c, 0, 3, 22, 7, '#112f3c55');
+    if (o.kind === 'shellback' && o.attack > 0) c.rotate(o.face - Math.PI / 2);
     if (o.hit > 0) c.globalAlpha = .65;
     if (o.kind === 'moth') {
       const flap = Math.sin(s.time * 8 + o.phase) * 4;

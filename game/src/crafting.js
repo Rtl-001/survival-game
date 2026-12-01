@@ -1,3 +1,5 @@
+// Wickwild craft/burn tradeoff: craft shelter and tools, or feed the beacon;
+// every log either burns for light or builds a bramble wall.
 (() => {
   WW.RECIPES = [
     { kind: 'fire', name: 'Hearth', cost: { wood: 4, stone: 2 }, hint: 'A second safe circle' },
@@ -29,7 +31,7 @@
     for (const [k, n] of Object.entries(r.cost)) s.inventory[k] -= n;
     if (r.kind === 'hatchet') s.player.tool = true;
     else if (r.kind === 'hood') WW.nearest(s.buildings, s.player, 115, b => 'fuel' in b && !b.hood && b.hp > 0).hood = true;
-    else s.buildings.push({ kind: r.kind, x, y, hp: r.kind === 'wall' ? 105 : 90, maxHp: r.kind === 'wall' ? 105 : 90, ...(r.kind === 'fire' ? { fuel: WW.TUNE.fuel.hearthStart, hood: false } : {}) });
+    else s.buildings.push({ kind: r.kind, x, y, pulse: 0, hp: r.kind === 'wall' ? 105 : 90, maxHp: r.kind === 'wall' ? 105 : 90, ...(r.kind === 'fire' ? { fuel: WW.TUNE.fuel.hearthStart, hood: false } : {}) });
     s.built++; s.placement = null;
     WW.notify(s, r.name + ' made. Make the daylight count.');
     WW.burst(s, x, y, WW.GOLD, 18); WW.sound('build', s.muted);
@@ -41,7 +43,7 @@
     if (!f) return WW.notify(s, 'Move closer to a hearth or the shell beacon.');
     if (!s.inventory.wood) return WW.notify(s, 'A little wood would keep the dark away.');
     if (f.fuel > t.capacity * t.refuelCeiling) return WW.notify(s, 'The fire is full. Save your wood.');
-    s.inventory.wood--; f.fuel = Math.min(t.capacity, f.fuel + t.perWood);
+    s.inventory.wood--; f.fuel = Math.min(t.capacity, f.fuel + t.perWood); f.pulse = 1;
     WW.floatText(s, f.x, f.y, '+' + t.perWood + ' FIRE', WW.GOLD); WW.burst(s, f.x, f.y, '#ffc66b'); WW.sound('fuel', s.muted);
   };
   WW.cook = s => {

@@ -21,7 +21,7 @@
     c.restore();
   };
   WW.drawHUD = (c, s) => {
-    const t = WW.text, panel = WW.panel, d = WW.daynight(s), p = s.player;
+    const t = WW.text, panel = WW.panel, d = WW.daynight(s), p = s.player, cover = s.shot === 'cover';
     panel(c, 14, 12, 740, 61);
     t(c, 'WICKWILD', 30, 42, 27, WW.CREAM, 'Georgia');
     t(c, 'THE LAST LITTLE LIGHT', 31, 59, 8.5, '#9bb39a');
@@ -39,42 +39,47 @@
     WW.ellipse(c, 585 + Math.cos(a) * 13, 41 + Math.sin(a) * 13, 3, 3, '#edcf86');
     t(c, 'DAY ' + d.day + ' · ' + d.label, 616, 35, 10, WW.GOLD);
     t(c, d.weather === 'rain' ? 'RAIN / FIRE FADES' : d.weather === 'fog' ? 'MIST / LIGHT SHRINKS' : 'CLEAR / FORAGE', 616, 53, 8, '#a4bead');
-    t(c, '✦', 23, 94, 13, WW.GOLD);
-    t(c, s.shot === 'gather' ? 'DAYLIGHT IS A RESOURCE. SPEND IT WELL.' : 'KEEP THE BEACON LIT. SURVIVE THREE NIGHTS.', 43, 92, 9, '#e5dcad');
-    panel(c, 625, 91, 129, 248);
-    t(c, 'FIELDCRAFT', 639, 110, 11, '#e5c888');
-    WW.line(c, [[637, 119], [741, 119]], '#607b65');
-    WW.RECIPES.forEach((r, i) => {
-      const y = 126 + i * 49, selected = s.placement === r, ready = WW.canAfford(s, r);
-      if (selected) { c.fillStyle = '#b4a06a32'; c.fillRect(631, y - 1, 117, 46); }
-      t(c, String(i + 1), 637, y + 15, 12, ready ? WW.GOLD : '#7d9784');
-      WW.icon(c, r.kind, 664, y + 11, .62);
-      t(c, r.name, 636, y + 31, r.name.length > 12 ? 9 : 10, selected ? '#ffe3a1' : '#d9d9b8');
-      t(c, Object.entries(r.cost).map(([k, n]) => `${n}${k === 'wood' ? 'w' : 'f'}`).join(' + '), 739, y + 13, 9, ready ? '#aec09a' : '#8c9d89', 'monospace', 'right');
-      if (i < 3) WW.line(c, [[638, y + 42], [740, y + 42]], '#3a5b50');
-    });
-    t(c, 'click card / press 1–4', 689, 353, 8, '#e5d5a6', 'monospace', 'center');
-    if (s.placement) {
+    if (!cover) {
+      t(c, '✦', 23, 94, 13, WW.GOLD);
+      t(c, s.shot === 'gather' ? 'DAYLIGHT IS A RESOURCE. SPEND IT WELL.' : 'KEEP THE BEACON LIT. SURVIVE THREE NIGHTS.', 43, 92, 9, '#e5dcad');
+      panel(c, 625, 91, 129, 248);
+      t(c, 'FIELDCRAFT', 639, 110, 11, '#e5c888');
+      WW.line(c, [[637, 119], [741, 119]], '#607b65');
+      WW.RECIPES.forEach((r, i) => {
+        const y = 126 + i * 49, selected = s.placement === r, ready = WW.canAfford(s, r);
+        if (selected) { c.fillStyle = '#b4a06a32'; c.fillRect(631, y - 1, 117, 46); }
+        t(c, String(i + 1), 637, y + 15, 12, ready ? WW.GOLD : '#7d9784');
+        WW.icon(c, r.kind, 664, y + 11, .62);
+        t(c, r.name, 636, y + 31, r.name.length > 12 ? 9 : 10, selected ? '#ffe3a1' : '#d9d9b8');
+        t(c, Object.entries(r.cost).map(([k, n]) => `${n}${k === 'wood' ? 'w' : 'f'}`).join(' + '), 739, y + 13, 9, ready ? '#aec09a' : '#8c9d89', 'monospace', 'right');
+        if (i < 3) WW.line(c, [[638, y + 42], [740, y + 42]], '#3a5b50');
+      });
+      t(c, 'click card / press 1–4', 689, 353, 8, '#e5d5a6', 'monospace', 'center');
+    }
+    if (s.placement && !cover) {
       panel(c, 19, 316, 588, 46, '#243f3cec');
       t(c, s.placement.name.toUpperCase() + '  /  ' + s.placement.hint, 32, 335, 11, WW.GOLD);
       t(c, 'CLICK to craft / place nearby     ESC or RIGHT CLICK to cancel', 32, 351, 9, '#c4ceb0');
     } else if (s.messageTimer > 0) {
       panel(c, 19, 334, 588, 28, '#203b37e6'); t(c, s.message, 32, 352, s.message.length > 75 ? 8 : 10, '#e4d9ad');
     }
-    panel(c, 16, 377, 451, 68);
-    t(c, 'SATCHEL', 28, 392, 8, '#a7b797');
-    ['wood', 'stone', 'berry', 'meal', 'hatchet'].forEach((kind, i) => {
-      const x = 48 + i * 84;
-      WW.icon(c, kind, x, 414, .82);
-      t(c, kind === 'hatchet' ? p.tool ? 'YES' : '—' : String(s.inventory[kind]).padStart(2, '0'), x + 22, 419, 17, WW.CREAM, 'Georgia');
-      t(c, ['WOOD', 'FLINT', 'BERRIES', 'ROAST', 'TOOL'][i], x + 6, 436, 8, '#a9b99c', 'monospace', 'center');
-    });
+    if (!cover) {
+      panel(c, 16, 377, 451, 68);
+      t(c, 'SATCHEL', 28, 392, 8, '#a7b797');
+      ['wood', 'stone', 'berry', 'meal', 'hatchet'].forEach((kind, i) => {
+        const x = 48 + i * 84;
+        WW.icon(c, kind, x, 414, .82);
+        t(c, kind === 'hatchet' ? p.tool ? 'YES' : '—' : String(s.inventory[kind]).padStart(2, '0'), x + 22, 419, 17, WW.CREAM, 'Georgia');
+        t(c, ['WOOD', 'FLINT', 'BERRIES', 'ROAST', 'TOOL'][i], x + 6, 436, 8, '#a9b99c', 'monospace', 'center');
+      });
+    }
     const fire = WW.nearest(s.buildings, p, 350, b => 'fuel' in b && b.hp > 0);
     panel(c, 479, 377, 128, 68);
     WW.icon(c, 'fire', 497, 406, .7);
     t(c, fire?.kind === 'fire' ? 'HEARTH' : 'BEACON', 514, 394, 9, '#cfbf8b');
     t(c, fire ? Math.ceil(100 * fire.fuel / WW.TUNE.fuel.capacity) + '%' : 'AWAY', 514, 415, 20, WW.GOLD, 'Georgia');
     t(c, fire?.hood ? 'RAIN SHELTERED' : 'F : +' + WW.TUNE.fuel.perWood + ' / 1 WOOD', 491, 435, 8, '#b2bea0');
+    if (cover) return;
     t(c, 'RAW  +' + WW.TUNE.food.raw.hunger, 689, 394, 10, '#dba2a6', 'monospace', 'center');
     t(c, 'ROAST  +' + WW.TUNE.food.roast.hunger, 689, 412, 10, WW.GOLD, 'monospace', 'center');
     t(c, 'C : 1 BERRY + ' + WW.TUNE.food.cookingFire + ' FIRE', 689, 432, 8, '#b1bea1', 'monospace', 'center');
@@ -83,17 +88,17 @@
     t(c, 'H help  P pause  M sound', 748, 471, 8, '#8ca995', 'monospace', 'right');
     if (s.nightBannerTimer > 0) {
       c.save(); c.globalAlpha = Math.min(1, s.nightBannerTimer * 3);
-      panel(c, 80, 182, 608, 55, '#163334f2');
-      t(c, s.nightBanner, 384, 217, 24, WW.GOLD, 'Georgia', 'center');
+      panel(c, 80, 122, 608, 55, '#163334f2');
+      t(c, s.nightBanner, 384, 157, 24, WW.GOLD, 'Georgia', 'center');
       c.restore();
     }
   };
   WW.drawOverlay = (c, s) => {
-    const t = WW.text;
-    c.fillStyle = '#0c252bd9'; c.fillRect(0, 0, 768, 480);
-    WW.panel(c, 143, 101, 482, 272, '#203d3cf5');
-    t(c, s.mode === 'title' ? 'WICKWILD' : s.mode === 'won' ? 'A NEW LITTLE LIGHT' : s.mode === 'dead' ? 'THE WICK WENT QUIET' : s.mode === 'help' ? 'A KEEPER’S FIELD NOTES' : 'A MOMENT OF STILLNESS', 384, 148, s.mode === 'title' ? 38 : 24, WW.CREAM, 'Georgia', 'center');
-    t(c, 'THE LAST LITTLE LIGHT', 384, 171, 10, WW.GOLD, 'monospace', 'center');
+    const t = WW.text, won = s.mode === 'won';
+    if (!won) { c.fillStyle = '#0c252bd9'; c.fillRect(0, 0, 768, 480); }
+    WW.panel(c, won ? 169 : 143, won ? 164 : 101, won ? 430 : 482, won ? 168 : 272, won ? '#203d3cd9' : '#203d3cf5');
+    t(c, s.mode === 'title' ? 'WICKWILD' : won ? 'A NEW LITTLE LIGHT' : s.mode === 'dead' ? 'THE WICK WENT QUIET' : s.mode === 'help' ? 'A KEEPER’S FIELD NOTES' : 'A MOMENT OF STILLNESS', 384, won ? 193 : 148, s.mode === 'title' ? 38 : 24, WW.CREAM, 'Georgia', 'center');
+    t(c, 'THE LAST LITTLE LIGHT', 384, won ? 216 : 171, 10, WW.GOLD, 'monospace', 'center');
     const lines = s.mode === 'title' || s.mode === 'help' ? [
       'The island sleeps by day. At night, it hungers.',
       'Gather wood, flint and berries. Build before dusk.',
@@ -107,7 +112,7 @@
       'SCORE  ' + WW.score(s),
       `NIGHTS ×${WW.TUNE.score.night} + GATHERED ×${WW.TUNE.score.gathered} + BUILT ×${WW.TUNE.score.built} + KILLS ×${WW.TUNE.score.kill}`,
     ];
-    lines.forEach((line, i) => t(c, line, 384, 204 + i * 21, line.startsWith('SCORE ') ? 22 : i === 3 && s.mode !== 'title' && s.mode !== 'help' ? 8 : 10, line.startsWith('SCORE ') ? WW.GOLD : '#c4cfb1', line.startsWith('SCORE ') ? 'Georgia' : 'monospace', 'center'));
-    t(c, s.mode === 'title' ? '[ ENTER OR CLICK TO WAKE THE KEEPER ]' : s.mode === 'dead' || s.mode === 'won' ? '[ ENTER / R / CLICK TO BEGIN AGAIN ]' : s.mode === 'paused' ? '[ P / ESC TO RETURN ]' : '[ H / ESC TO RETURN ]', 384, 354, 11, WW.GOLD, 'monospace', 'center');
+    lines.forEach((line, i) => t(c, line, 384, (won ? 244 : 204) + i * 21, line.startsWith('SCORE ') ? 22 : i === 3 && s.mode !== 'title' && s.mode !== 'help' ? 8 : 10, line.startsWith('SCORE ') ? WW.GOLD : '#c4cfb1', line.startsWith('SCORE ') ? 'Georgia' : 'monospace', 'center'));
+    t(c, s.mode === 'title' ? '[ ENTER OR CLICK TO WAKE THE KEEPER ]' : s.mode === 'dead' || s.mode === 'won' ? '[ ENTER / R / CLICK TO BEGIN AGAIN ]' : s.mode === 'paused' ? '[ P / ESC TO RETURN ]' : '[ H / ESC TO RETURN ]', 384, won ? 324 : 354, 11, WW.GOLD, 'monospace', 'center');
   };
 })();

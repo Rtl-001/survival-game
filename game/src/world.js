@@ -15,7 +15,7 @@
       seed, rng, time: WW.START_TIME, elapsed: 0, mode: 'title', shot: null,
       player: { x: 0, y: 72, hp: 100, hunger: WW.TUNE.food.startHunger, face: -.8, attack: 0, cooldown: 0, invulnerable: 0, tool: false },
       inventory: { wood: 2, stone: 0, berry: 2, meal: 0 }, resources,
-      buildings: [{ kind: 'beacon', x: 0, y: -12, fuel: WW.TUNE.fuel.beaconStart, hp: 180, maxHp: 180, hood: false }],
+      buildings: [{ kind: 'beacon', x: 0, y: -12, fuel: WW.TUNE.fuel.beaconStart, pulse: 0, hp: 180, maxHp: 180, hood: false }],
       creatures: [], particles: [], texts: [], camera: { x: 0, y: 30 },
       aim: { x: 75, y: 72 }, placement: null, gatherCooldown: 0, spawnTimer: WW.TUNE.spawn.initialDelay,
       kills: 0, gathered: 0, built: 0, nights: 0, shake: 0, muted: false,
