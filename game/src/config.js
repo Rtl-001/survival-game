@@ -24,7 +24,7 @@ WW.TUNE = {
   storm: {
     startNight: 3, spawnIntervalScale: .76, creatureLimit: 16, mothThresholdShift: -.08, mothMinimum: .35,
     exposedLightScale: .68, exposedBurnMultiplier: 1.30, outsideLightSpeed: 96,
-    rainStreakCount: 220, rainSpeed: 150, rainFallSpeed: 360, rainSlant: 12, rainLength: 24,
+    rainStreakCount: 130, rainSpeed: 150, rainFallSpeed: 360, rainSlant: 12, rainLength: 24,
   },
   food: {
     raw: { hunger: 13, health: 1 }, roast: { hunger: 31, health: 9 }, cookingFire: 8,

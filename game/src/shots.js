@@ -30,38 +30,28 @@
       WW.spawnCreature(s, 'moth', 258, 124);
       WW.notify(s, 'Dusk is here. Burn the wood — or build one more wall?');
     } else if (s.shot === 'gather') {
-      s.time = WW.CYCLE * .62; s.weatherOverride = 'clear';
-      s.player.x = -218; s.player.y = 64; s.player.tool = true; s.camera = { x: -125, y: 40 };
-      s.resources = s.resources.filter(r => WW.distance(r, s.player) > 115);
-      s.resources.push(WW.makeResource('wood', -264, 58, 12), WW.makeResource('berry', -178, 152, 8));
+      s.time = WW.CYCLE * .29; s.weatherOverride = 'clear';
+      s.player.x = -101; s.player.y = 97; s.camera = { x: -110, y: 62 };
+      s.resources.push(WW.makeResource('wood', -147, 91, 12), WW.makeResource('berry', -61, 135, 8));
       WW.gather(s); s.player.attack = .19;
-      burst(-264, 37, '#d2b879', 10);
+      burst(-147, 70, '#d2b879', 10);
       WW.spawnCreature(s, 'shellback', -330, -30);
-      WW.spawnCreature(s, 'moth', -195, -37); WW.spawnCreature(s, 'moth', -139, 49);
-      WW.spawnCreature(s, 'moth', -170, 99);
-      s.messageTimer = 0;
-      WW.updateCreatures(s, 0);
-      for (const e of s.particles.filter(e => e.color === '#eee4ca')) {
-        e.x += e.vx * .12; e.y += e.vy * .12; e.life -= .12;
-      }
+      WW.notify(s, 'Gathered driftwood. Tonight’s shelter starts with one branch.');
     } else if (s.shot === 'night') {
-      s.time = WW.CYCLE * (2 + .735); s.nights = 2; s.player.hp = 64; s.player.hunger = 53;
+      s.time = WW.CYCLE * .735; s.player.hp = 64; s.player.hunger = 53;
       s.player.tool = true; s.player.x = 41; s.player.y = 73; s.player.face = -.02; s.player.attack = .14;
-      s.camera = { x: 21, y: 21 }; s.buildings[0].hood = false;
+      s.camera = { x: 21, y: 21 }; s.buildings[0].hood = true;
       s.inventory.wood += 6; s.inventory.stone += 3;
       WW.chooseRecipe(s, 0); WW.build(s, -108, 58);
       s.buildings[0].fuel = WW.TUNE.fuel.capacity * .58;
       WW.spawnCreature(s, 'moth', 160, -32); WW.spawnCreature(s, 'moth', -158, 9);
-      WW.spawnCreature(s, 'moth', 214, -78);
       WW.spawnCreature(s, 'shellback', 170, 91); WW.spawnCreature(s, 'shellback', 254, 13);
       WW.spawnCreature(s, 'shellback', -35, 100); WW.spawnCreature(s, 'shellback', 80, 105);
       const striker = WW.spawnCreature(s, 'shellback', 99, 52);
       striker.face = Math.atan2(45 - striker.y, 128 - striker.x); striker.attack = .14; striker.cooldown = .85;
-      WW.spawnCreature(s, 'shellback', 150, 28); WW.spawnCreature(s, 'shellback', 130, 95);
-      WW.spawnCreature(s, 'shellback', 26, 82); WW.spawnCreature(s, 'shellback', -65, 72);
       WW.burst(s, 145, 85, '#efbe8b', 12); s.texts = [];
       burst(116, 48, '#ffc46b', 12);
-      WW.notify(s, 'STORM SIEGE — HOLD THE LIGHT.');
+      WW.notify(s, 'The hood saves fuel. The bramble holds. Keep swinging.');
     } else if (s.shot === 'craft') {
       s.time = WW.CYCLE * .45; s.weatherOverride = 'fog';
       s.player.x = -44; s.player.y = 62; s.player.face = .2;

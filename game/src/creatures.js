@@ -35,6 +35,29 @@
         s.spawnTimer = Math.max(t.minimum, t.base - d.day * t.perDay) * (d.storm ? storm.spawnIntervalScale : 1);
       }
     } else s.spawnTimer = Math.min(s.spawnTimer, t.dayGrace);
+    if (dt > 0 && s.creatures.length > 1) {
+      const scale = Math.min(1, dt * 5), isWall = b => b.kind === 'wall' && b.hp > 0;
+      const offsets = s.creatures.map(() => [0, 0]);
+      for (let i = 0; i < s.creatures.length; i++) {
+        const a = s.creatures[i];
+        for (let j = i + 1; j < s.creatures.length; j++) {
+          const b = s.creatures[j];
+          const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy);
+          if (dist < 26) {
+            const nx = dist > 1e-6 ? dx / dist : 1, ny = dist > 1e-6 ? dy / dist : 0;
+            const push = (26 - dist) * .5 * scale;
+            if (a.stun <= 0) { offsets[i][0] -= nx * push; offsets[i][1] -= ny * push; }
+            if (b.stun <= 0) { offsets[j][0] += nx * push; offsets[j][1] += ny * push; }
+          }
+        }
+      }
+      for (let i = 0; i < s.creatures.length; i++) {
+        const c = s.creatures[i], [ox, oy] = offsets[i];
+        if ((ox || oy) && !WW.nearest(s.buildings, { x: c.x + ox, y: c.y + oy }, 33, isWall)) {
+          c.x += ox; c.y += oy;
+        }
+      }
+    }
     for (const c of s.creatures) {
       c.hit = Math.max(0, c.hit - dt); c.cooldown -= dt; c.stun -= dt;
       let target = p, flee = false;

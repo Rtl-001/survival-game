@@ -185,14 +185,15 @@ test('cover close-up keeps the beacon, keeper and threats in frame; other scenes
 
 test('gather chips and the wall-striking night shellback are deterministic staged action', () => {
   const gather = W.stageShot('gather', 7), night = W.stageShot('night', 7);
-  assert.equal(W.daynight(night).day, 3); assert.equal(W.daynight(night).storm, true); assert.equal(night.nights, 2);
+  assert.equal(W.daynight(night).day, 1); assert.equal(W.daynight(night).storm, false); assert.equal(night.buildings[0].hood, true);
+  assert.equal(night.message, 'The hood saves fuel. The bramble holds. Keep swinging.');
   const chips = gather.particles.filter(e => e.color === '#d2b879');
   assert.equal(chips.length, 10); assert.ok(new Set(chips.map(e => e.x)).size > 1);
   assert.ok(gather.creatures.some(c => c.kind === 'shellback' && c.x === -330 && c.y === -30));
   const striker = night.creatures.find(c => c.x === 99 && c.y === 52);
   assert.equal(striker.kind, 'shellback'); assert.equal(striker.attack, .14);
   assert.equal(striker.face, Math.atan2(-7, 29)); assert.equal(striker.cooldown, .85);
-  assert.equal(night.creatures.length, 12); assert.equal(night.nightBannerTimer, 0);
+  assert.equal(night.creatures.length, 7); assert.equal(night.nightBannerTimer, 0);
   const sparks = night.particles.filter(e => e.color === '#ffc46b');
   assert.equal(sparks.length, 12); assert.ok(new Set(sparks.map(e => e.x)).size > 1);
 });
@@ -229,16 +230,14 @@ test('storm pressure is additive for exposed fires and outside-light movement', 
   assert.ok(move(W.CYCLE * 2.7, null, 300, 0) < move(W.CYCLE * 1.7, 'rain', 300, 0));
   assert.equal(move(W.CYCLE * 2.7, null, 0, 0), move(W.CYCLE * 1.7, 'rain', 0, 0));
 });
-test('the gather still shows wood gathering outside beacon light with three lantern dives', () => {
-  const s = W.stageShot('gather', 7), moths = s.creatures.filter(c => c.kind === 'moth');
-  assert.equal(W.daynight(s).night, true); assert.equal(s.weatherOverride, 'clear');
-  assert.ok(W.daynight(s).phase >= .60 && W.daynight(s).phase <= .65);
-  assert.equal(W.inLight(s, s.player), false); assert.ok(s.player.attack > 0);
-  assert.ok(s.resources.some(r => r.kind === 'wood' && r.flash > 0));
-  assert.equal(moths.length, 3); assert.ok(moths.every(c => c.lured && W.distance(c, s.player) < W.TUNE.lantern.lure));
-  assert.equal(s.lanternFlicker, W.TUNE.lantern.flickerSeconds);
-  assert.match(s.message, /moths found your lamp/); assert.ok(s.messageTimer > 0);
-  assert.ok(s.particles.some(e => e.color === '#eee4ca')); assert.ok(s.buildings[0].fuel > 0);
+test('the gather still shows clear daylight gathering with one distant shellback', () => {
+  const s = W.stageShot('gather', 7);
+  assert.equal(W.daynight(s).label, 'DAYLIGHT'); assert.equal(W.daynight(s).night, false); assert.equal(s.weatherOverride, 'clear');
+  assert.ok(s.player.attack > 0); assert.ok(s.gathered > 0);
+  assert.ok(s.resources.some(r => r.flash > 0));
+  assert.equal(s.creatures.length, 1); assert.equal(s.creatures[0].kind, 'shellback');
+  assert.equal(s.message, 'Gathered driftwood. Tonight’s shelter starts with one branch.');
+  assert.ok(s.buildings[0].fuel > 0);
 });
 
 test('depleted berries stay empty for 90 seconds before regrowing', () => {
@@ -390,4 +389,20 @@ test('night transition announces a centered 2.5-second banner exactly once', () 
   assert.equal(s.nightBannerTimer, 2); W.step(s, 2.01); assert.equal(s.nightBannerTimer, 0);
   const storm = fresh(); storm.time = W.CYCLE * (2 + W.TUNE.day.night) - .01;
   W.step(storm, .02); assert.equal(storm.nightBanner, 'NIGHT 3 — THE STORM BESIEGES THE LIGHT');
+});
+
+test('overlapping creatures separate gently and deterministically', () => {
+  const run = () => {
+    const s = fresh(); s.time = W.CYCLE * .7; s.weatherOverride = 'clear'; s.spawnTimer = Infinity;
+    const a = W.spawnCreature(s, 'shellback', 200, 10), b = W.spawnCreature(s, 'shellback', 201, 10.5);
+    for (let i = 0; i < 12; i++) W.updateCreatures(s, 1 / 30);
+    return { a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, dist: W.distance(a, b) };
+  };
+  const first = run(), second = run();
+  assert.ok(first.dist > 20);
+  assert.deepEqual(first, second);
+  const s = fresh(); s.time = W.CYCLE * .7; s.weatherOverride = 'clear'; s.spawnTimer = Infinity;
+  const stunned = W.spawnCreature(s, 'shellback', 200, 10), peer = W.spawnCreature(s, 'shellback', 201, 10);
+  stunned.stun = .5; W.updateCreatures(s, .1);
+  assert.equal(stunned.x, 200); assert.equal(stunned.y, 10); assert.ok(W.distance(stunned, peer) > 1);
 });
